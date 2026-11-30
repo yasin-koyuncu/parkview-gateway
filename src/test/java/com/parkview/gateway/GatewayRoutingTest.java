@@ -342,6 +342,9 @@ class GatewayRoutingTest {
         assertThat(list.getHeader("X-User-Id")).isEqualTo("op-1");
         assertThat(list.getHeader("X-User-Role")).isEqualTo("operator");
 
+        as("operator", "op-1").get().uri("/api/v1/detections/count?reviewStatus=pending&since=2026-10-01T00:00:00Z").exchange().expectStatus().isOk();
+        assertThat(upstreamRequest().getPath()).isEqualTo("/detections/count?reviewStatus=pending&since=2026-10-01T00:00:00Z");
+
         client.patch().uri("/api/v1/detections/" + id + "/review").header("Authorization", "Bearer " + permissionToken("rv-1", "violation:resolve"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"decision\":\"confirmed\"}").exchange().expectStatus().isOk();
         RecordedRequest review = upstreamRequest();

@@ -351,9 +351,11 @@ parkview:
       - { paths: ["/api/v1/users/me/plates/*"], methods: [DELETE], access: AUTHENTICATED }
       - { paths: ["/api/v1/users/me/profile"], methods: [PUT], access: AUTHENTICATED }
       # payments: a driver pays their own fine or session (checkout), reads their own history; GET /payments/review is admin-only in the
-      # service (hasRole ADMIN). The webhook is PUBLIC above. Anything else under /payments is denied.
+      # service (hasRole ADMIN); GET /payments/methods?currency=SEK says which payment methods a checkout offers (card, Klarna when switched
+      # on): any valid token. The webhook is PUBLIC above. Anything else under /payments is denied.
       - { paths: ["/api/v1/payments/fines/*/checkout", "/api/v1/payments/sessions/*/checkout"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/payments/history", "/api/v1/payments/review"], methods: [GET], access: AUTHENTICATED }
+      - { paths: ["/api/v1/payments/methods"], methods: [GET], access: AUTHENTICATED }
       # notifications of the signed-in user (list, read, read-all, push-subscription, test-push): the service scopes everything to the token subject
       - { paths: ["/api/v1/notifications"], methods: [GET, HEAD], access: AUTHENTICATED }
       - { paths: ["/api/v1/notifications/*/read"], methods: [PATCH], access: AUTHENTICATED }

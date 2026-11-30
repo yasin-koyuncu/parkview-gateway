@@ -45,6 +45,7 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.POST, "/api/v1/cameras/c1/calibration/scan", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/cameras/c1/ptz/presets", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections", "violation:read"),
+                new Guarded(HttpMethod.GET, "/api/v1/detections/count", "violation:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections/d1", "violation:read"),
                 new Guarded(HttpMethod.PATCH, "/api/v1/detections/d1/review", "violation:resolve"),
                 new Guarded(HttpMethod.GET, "/api/v1/lookup/plate/ABC123", "lookup:vehicle"),
@@ -723,6 +724,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.DELETE, "/api/v1/files/snapshots/url"),
                 new Call(HttpMethod.GET, "/api/v1/payments"), new Call(HttpMethod.GET, "/api/v1/payments/fines/f1/checkout"),
                 new Call(HttpMethod.POST, "/api/v1/payments/review"), new Call(HttpMethod.GET, "/api/v1/payments/other"),
+                new Call(HttpMethod.POST, "/api/v1/payments/methods"), new Call(HttpMethod.GET, "/api/v1/payments/methods/card"),
                 new Call(HttpMethod.GET, "/api/v1/payments/webhook"))) {
             assertThat(status(call.method(), call.path(), everything())).as(call + " with every role and permission").isEqualTo(403);
             assertThat(status(call.method(), call.path(), Map.of("role", "driver", "permissions", List.of()))).as(call + " driver").isEqualTo(403);
@@ -765,6 +767,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/events/stream/driver"),
                 new Call(HttpMethod.POST, "/api/v1/payments/fines/f1/checkout"), new Call(HttpMethod.POST, "/api/v1/payments/sessions/s1/checkout"),
                 new Call(HttpMethod.GET, "/api/v1/payments/history"), new Call(HttpMethod.GET, "/api/v1/payments/review"),
+                new Call(HttpMethod.GET, "/api/v1/payments/methods"),
                 new Call(HttpMethod.GET, "/api/v1/files/evidence/f1/url"),
                 new Call(HttpMethod.GET, "/api/v1/cameras"), new Call(HttpMethod.GET, "/api/v1/cameras/c1"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/spots"), new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/geojson"),
