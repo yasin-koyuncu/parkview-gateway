@@ -139,6 +139,8 @@ class GatewayTracingTest {
         registry.add("spring.data.redis.port", () -> REDIS != null ? REDIS.getMappedPort(6379) : 6379);
         registry.add("management.health.redis.enabled", () -> "false");
         registry.add("INGESTION_SERVICE_URL", () -> upstream);
+        // the route of the detection service adds this key as a header, and a filter value may not be empty (the context does not start)
+        registry.add("AI_DETECTION_INTERNAL_API_KEY", () -> "test-ai-detection-key");
     }
 
     @BeforeEach
