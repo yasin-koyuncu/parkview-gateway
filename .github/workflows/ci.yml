@@ -24,8 +24,8 @@ jobs:
       - name: Build and test (Testcontainers starts Redis)
         run: mvn -B -ntp verify
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Build image
         run: |
           printf '<settings><servers><server><id>github</id><username>%s</username><password>%s</password></server></servers></settings>' \
@@ -33,5 +33,5 @@ jobs:
           docker build --secret id=maven_settings,src="$RUNNER_TEMP/maven-settings.xml" -t api-gateway:ci .
           rm -f "$RUNNER_TEMP/maven-settings.xml"
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
