@@ -4,7 +4,7 @@ import io.micrometer.tracing.exporter.FinishedSpan;
 import io.micrometer.tracing.exporter.SpanExportingPredicate;
 import io.micrometer.tracing.exporter.SpanFilter;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryTracingAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryTracingAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The one place where tracing is switched on: {@code TRACING_ENABLED=true} ({@code management.tracing.enabled}).
+ * The one place where tracing is switched on: {@code TRACING_ENABLED=true} ({@code management.tracing.export.enabled}).
  *
  * <p>Boot only gates the span <em>exporters</em> on that property; the OpenTelemetry tracer, its sampler and the
  * trace-header propagation would exist regardless. {@code application.yml} therefore excludes
@@ -30,7 +30,7 @@ import java.util.Set;
  * export and only the route template (the {@code uri} tag), method and status remain.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "management.tracing.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "management.tracing.export.enabled", havingValue = "true")
 @Import(OpenTelemetryTracingAutoConfiguration.class)
 public class TracingConfig {
 

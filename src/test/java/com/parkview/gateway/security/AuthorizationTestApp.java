@@ -1,14 +1,15 @@
 package com.parkview.gateway.security;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.parkview.gateway.config.CorsConfig;
 import com.parkview.gateway.config.SecurityConfig;
 import com.parkview.gateway.web.ErrorMessagesConfig;
 import com.parkview.gateway.web.ProblemAuthenticationHandlers;
 import com.parkview.gateway.web.ProblemWriter;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
-import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.config.EnableWebFlux;
 import reactor.core.publisher.Mono;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -44,7 +44,7 @@ class AuthorizationTestApp {
     static String token(Map<String, Object> appMetadata) {
         try {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(new ObjectMapper().writeValueAsBytes(appMetadata));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -58,7 +58,7 @@ class AuthorizationTestApp {
                 });
                 return Mono.just(Jwt.withTokenValue(token).header("alg", "none").subject("user-1").claim("app_metadata", appMetadata)
                         .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build());
-            } catch (IOException | IllegalArgumentException e) {
+            } catch (JacksonException | IllegalArgumentException e) {
                 return Mono.error(new JwtException("bad test token"));
             }
         };

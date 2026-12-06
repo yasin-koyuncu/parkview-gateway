@@ -99,7 +99,7 @@ Claims (issued by Keycloak: a mapper over the user attribute `role`; `permission
 * `X-User-Id`, `X-User-Role`, `X-User-Email`, `X-Internal-Api-Key` sent by a client are removed. `X-User-Id`/`X-User-Role` are then set from the verified JWT as a convenience for the services (they must not use them for authorisation).
 * CORS is part of the security chain, so preflight requests work without a token. Allowed origins: `FRONTEND_URL` (comma separated). No credentials/cookies.
 * `?token=` is honoured only on `parkview.gateway.sse-token-paths`; it is moved into the `Authorization` header and removed from the URL before proxying.
-* The rate-limit key of an anonymous call (the public fine page, camera ingest) is the client address resolved with Spring Cloud Gateway's `XForwardedRemoteAddressResolver.maxTrustedIndex(GATEWAY_TRUSTED_PROXIES)` (`0`: the socket address, `X-Forwarded-For` ignored), never the first `X-Forwarded-For` entry a client may have written itself; `server.forward-headers-strategy` is not set because it would take that first entry as the remote address. An authenticated call is keyed by the user. The literal bucket `unknown` is used only when no address can be resolved.
+* The rate-limit key of an anonymous call (the public fine page, camera ingest) is the client address resolved with Spring Cloud Gateway's `XForwardedRemoteAddressResolver.maxTrustedIndex(GATEWAY_TRUSTED_PROXIES)` (`0`: the socket address, `X-Forwarded-For` ignored), never the first `X-Forwarded-For` entry a client may have written itself; `server.request.header.forwarded.strategy` (Boot 4 name of `server.forward-headers-strategy`) is not set because it would take that first entry as the remote address. An authenticated call is keyed by the user. The literal bucket `unknown` is used only when no address can be resolved.
 * The access log records route id, status, duration and user id - never paths or query strings (they carry plates and tokens).
 * `/actuator/health` and `/actuator/info` are public; `/actuator/prometheus` requires the internal API key; everything else is denied.
 
@@ -149,7 +149,7 @@ service behaves exactly as before. It is switched on by environment variables al
 
 | Variable | Default | Description |
 |---|---|---|
-| `TRACING_ENABLED` | `false` | The single switch (`management.tracing.enabled`) |
+| `TRACING_ENABLED` | `false` | The single switch (`management.tracing.export.enabled`) |
 | `TRACING_SAMPLING` | `0.1` | Share of new traces recorded (`0` to `1`); a caller's sampled trace is always continued |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector, spans go to `<endpoint>/v1/traces`; `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` takes a full URL |
 | `OTEL_SERVICE_NAME` | `api-gateway` | Service name on the spans (default: `spring.application.name`) |

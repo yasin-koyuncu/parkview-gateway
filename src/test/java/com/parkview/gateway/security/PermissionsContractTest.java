@@ -1,7 +1,7 @@
 package com.parkview.gateway.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -27,7 +27,7 @@ class PermissionsContractTest {
         JsonNode contract = new ObjectMapper().readTree(Files.readString(CONTRACT));
 
         Set<String> names = new HashSet<>();
-        contract.get("permissions").fieldNames().forEachRemaining(names::add);
+        contract.get("permissions").propertyNames().forEach(names::add);
         assertThat(Permissions.ALL).isEqualTo(names);
 
         for (String role : new String[]{"admin", "operator", "driver"}) {

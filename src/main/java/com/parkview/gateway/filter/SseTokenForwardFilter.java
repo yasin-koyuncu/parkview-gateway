@@ -35,7 +35,7 @@ public class SseTokenForwardFilter implements GlobalFilter, Ordered {
 
         var uri = UriComponentsBuilder.fromUri(request.getURI()).replaceQueryParam("token").build(true).toUri();
         var mutated = request.mutate().uri(uri).headers(h -> {
-            if (!h.containsKey(HttpHeaders.AUTHORIZATION)) {
+            if (!h.containsHeader(HttpHeaders.AUTHORIZATION)) {
                 h.setBearerAuth(token);
             }
         }).build();

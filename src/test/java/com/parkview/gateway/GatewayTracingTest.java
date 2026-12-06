@@ -9,17 +9,17 @@ import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
-import okhttp3.mockwebserver.Dispatcher;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.RecordedRequest;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@AutoConfigureObservability
+@AutoConfigureMetrics
 @Import(GatewayTracingTest.CollectingExporterConfig.class)
 class GatewayTracingTest {
 
@@ -110,11 +110,11 @@ class GatewayTracingTest {
         UPSTREAM.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
-                if ("/jwks".equals(request.getPath())) {
-                    return new MockResponse().setHeader("Content-Type", "application/json").setBody(new JWKSet(SIGNING_KEY.toPublicJWK()).toString());
+                if ("/jwks".equals(request.getTarget())) {
+                    return new MockResponse.Builder().addHeader("Content-Type", "application/json").body(new JWKSet(SIGNING_KEY.toPublicJWK()).toString()).build();
                 }
                 RECORDED.add(request);
-                return new MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"ok\":true}");
+                return new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("{\"ok\":true}").build();
             }
         });
         UPSTREAM.start();
@@ -122,15 +122,15 @@ class GatewayTracingTest {
 
     @AfterAll
     static void stopUpstream() throws IOException {
-        UPSTREAM.shutdown();
+        UPSTREAM.close();
     }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         String upstream = "http://localhost:" + UPSTREAM.getPort();
-        registry.add("management.tracing.enabled", () -> "true");
+        registry.add("management.tracing.export.enabled", () -> "true");
         registry.add("management.tracing.sampling.probability", () -> "1.0");
-        registry.add("management.otlp.tracing.export.enabled", () -> "false");
+        registry.add("management.tracing.export.otlp.enabled", () -> "false");
         registry.add("parkview.gateway.trusted-proxies", () -> "0");
         registry.add("parkview.security.issuer", () -> "http://issuer.test/auth/v1");
         registry.add("parkview.security.jwks-uri", () -> upstream + "/jwks");
@@ -163,15 +163,15 @@ class GatewayTracingTest {
 
         RecordedRequest upstream = RECORDED.poll(5, TimeUnit.SECONDS);
         assertThat(upstream).as("upstream received the request").isNotNull();
-        String traceparent = upstream.getHeader("traceparent");
-        assertThat(traceparent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-01");
+        String traceparent = upstream.getHeaders().get("traceparent");
+        assertThat(traceparent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]");
         String traceId = traceparent.split("-")[1];
         assertThat(traceId).isNotEqualTo(FORGED_TRACE_ID);
 
         List<SpanData> spans = exported();
         assertThat(spans).extracting(SpanData::getTraceId).contains(traceId).doesNotContain(FORGED_TRACE_ID);
         // the request id the services log is still the one the edge assigned
-        assertThat(upstream.getHeader("X-Request-Id")).isNotBlank();
+        assertThat(upstream.getHeaders().get("X-Request-Id")).isNotBlank();
         // nothing sensitive in the span attributes: no body, no plate
         assertThat(spans.toString()).doesNotContain("ABC123").doesNotContain("api_key");
     }

@@ -30,7 +30,7 @@ public class SseTokenBearerConverter implements ServerAuthenticationConverter {
     }
 
     private Mono<Authentication> fromQuery(ServerWebExchange exchange) {
-        if (exchange.getRequest().getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
+        if (exchange.getRequest().getHeaders().containsHeader(HttpHeaders.AUTHORIZATION)) {
             return Mono.empty();
         }
         return ssePaths.tokenOf(exchange.getRequest())

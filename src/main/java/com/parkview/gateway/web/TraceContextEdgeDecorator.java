@@ -23,7 +23,7 @@ import java.util.List;
  * <p>Only exists while tracing is on; with tracing off the headers are forwarded untouched, as they always were.
  */
 @Component
-@ConditionalOnProperty(name = "management.tracing.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "management.tracing.export.enabled", havingValue = "true")
 public class TraceContextEdgeDecorator implements HttpHandlerDecoratorFactory {
 
     static final List<String> TRACE_HEADERS = List.of("traceparent", "tracestate", "baggage");
@@ -38,7 +38,7 @@ public class TraceContextEdgeDecorator implements HttpHandlerDecoratorFactory {
     public HttpHandler apply(HttpHandler handler) {
         return (request, response) -> {
             HttpHeaders headers = request.getHeaders();
-            if (trustIncoming || TRACE_HEADERS.stream().noneMatch(headers::containsKey)) {
+            if (trustIncoming || TRACE_HEADERS.stream().noneMatch(headers::containsHeader)) {
                 return handler.handle(request, response);
             }
             return handler.handle(request.mutate().headers(h -> TRACE_HEADERS.forEach(h::remove)).build(), response);

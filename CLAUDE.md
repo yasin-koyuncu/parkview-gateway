@@ -8,7 +8,7 @@ The single entry point of Park & View (Spring Cloud Gateway on WebFlux): validat
 
 | Pin | Value |
 |---|---|
-| Port / Java / Spring | `8080` (`PORT`) / **Java 24** (`java.version` overrides the parent's 21) / Spring Boot 3.5.3 through `parkview-parent`, Spring Cloud `2025.0.0`, WebFlux |
+| Port / Java / Spring | `8080` (`PORT`) / **Java 24** (`java.version` overrides the parent's 21) / Spring Boot 4.2.0 through `parkview-parent` 2.0.0-SNAPSHOT, Spring Cloud `2026.0.0` (starter `spring-cloud-starter-gateway-server-webflux`, keys under `spring.cloud.gateway.server.webflux`), WebFlux, Jackson 3, JUnit 6 |
 | platform modules | only `parkview-security-core` (`Role`, `PermissionClaims`, `InternalApiKeys`): no starter, no servlet module, no `parkview-domain`, no outbox (see `pom.xml`) |
 | Data | none: no database, no Liquibase. Redis (reactive) holds the rate-limit buckets; the limiter fails open when Redis is down |
 | Events | publishes none, consumes none |
@@ -28,7 +28,7 @@ src/main/resources/   application.yml (route-templates, routes, rules), messages
 
 - `mvn -B -ntp verify` is the build and needs **JDK 24** (`~/.jdks/openjdk-24.0.2+12-54`; `java.version` is 24). **Never plain `mvn` here**: the default JDK is 8. Pass a central-only settings file, because the corporate mirror is unreachable.
 - The platform library resolves from `~/.m2` (`mvn install` in `parkview-platform`) or from GitHub Packages (server id `github`, `docs/consuming.md` of the library). `mvn clean` can fail on a locked `target` on Windows: delete `target` by hand.
-- `AuthorizationMatrixTest` runs the real rules on a mock server (no sockets, no Docker): it is the test to run after a matrix change. `GatewayRoutingTest` and `GatewayTracingTest` start the real gateway with a MockWebServer and a
+- `AuthorizationMatrixTest` runs the real rules on a mock server (no sockets, no Docker): it is the test to run after a matrix change. `GatewayRoutingTest` and `GatewayTracingTest` start the real gateway with a MockWebServer (`mockwebserver3`: OkHttp 5 comes with the OTLP exporter, the 4.x one Spring Cloud pins would clash) and a
   Redis Testcontainer (`redis:7`, or `TEST_REDIS_HOST`); they need Docker and Netty loopback sockets, which do not work on this machine. Say so instead of claiming they pass. Whole-system proof is `parkview-e2e`.
 - The `Dockerfile` (`ARG JDK=24`, multi-stage, non-root `app`) needs the BuildKit secret `maven_settings`; no docker builds here.
 - When asked to save credits, compile or typecheck only and say that nothing was run.
