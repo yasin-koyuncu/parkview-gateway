@@ -29,9 +29,9 @@ class TraceContextEdgeDecoratorTest {
     @Test
     void callerSuppliedTraceHeadersAreDroppedAtTheEdge() {
         var headers = seenByTheGateway(new TraceContextEdgeDecorator(false));
-        assertThat(headers.containsKey("traceparent")).isFalse();
-        assertThat(headers.containsKey("tracestate")).isFalse();
-        assertThat(headers.containsKey("baggage")).isFalse();
+        assertThat(headers.containsHeader("traceparent")).isFalse();
+        assertThat(headers.containsHeader("tracestate")).isFalse();
+        assertThat(headers.containsHeader("baggage")).isFalse();
         assertThat(headers.getFirst("X-Request-Id")).isEqualTo("req-1");
     }
 

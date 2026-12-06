@@ -12,20 +12,21 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.parkview.gateway.security.RoleBundles;
-import okhttp3.mockwebserver.Dispatcher;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.RecordedRequest;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -54,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@AutoConfigureObservability
+@AutoConfigureMetrics
 class GatewayRoutingTest {
 
     private static final MockWebServer UPSTREAM = new MockWebServer();
@@ -77,6 +78,9 @@ class GatewayRoutingTest {
 
     @Autowired
     RouteLocator routeLocator;
+
+    @Autowired
+    ApplicationContext applicationContext;
 
     private static ECKey generateKey() {
         try {
@@ -106,11 +110,11 @@ class GatewayRoutingTest {
     /** A token as the token hook writes it: the role and, in {@code permissions}, the permissions of that role's bundle. */
     private static String validToken(String role, String subject) {
         return token(Map.of("role", role, "permissions", RoleBundles.of(role).stream().sorted().toList()), subject,
-                "http://issuer.test/auth/v1", "authenticated", Instant.now().plusSeconds(300), SIGNING_KEY);
+                "http://issuer.test/auth/v1", "parkview-api", Instant.now().plusSeconds(300), SIGNING_KEY);
     }
 
     private static String permissionToken(String subject, String... permissions) {
-        return token(Map.of("permissions", List.of(permissions)), subject, "http://issuer.test/auth/v1", "authenticated",
+        return token(Map.of("permissions", List.of(permissions)), subject, "http://issuer.test/auth/v1", "parkview-api",
                 Instant.now().plusSeconds(300), SIGNING_KEY);
     }
 
@@ -119,11 +123,11 @@ class GatewayRoutingTest {
         UPSTREAM.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
-                if ("/jwks".equals(request.getPath())) {
-                    return new MockResponse().setHeader("Content-Type", "application/json").setBody(new JWKSet(SIGNING_KEY.toPublicJWK()).toString());
+                if ("/jwks".equals(request.getTarget())) {
+                    return new MockResponse.Builder().addHeader("Content-Type", "application/json").body(new JWKSet(SIGNING_KEY.toPublicJWK()).toString()).build();
                 }
                 RECORDED.add(request);
-                return new MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"ok\":true}");
+                return new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("{\"ok\":true}").build();
             }
         });
         UPSTREAM.start();
@@ -131,7 +135,7 @@ class GatewayRoutingTest {
 
     @AfterAll
     static void stopUpstream() throws IOException {
-        UPSTREAM.shutdown();
+        UPSTREAM.close();
     }
 
     @DynamicPropertySource
@@ -162,7 +166,12 @@ class GatewayRoutingTest {
     private WebTestClient as(String role, String subject) {
         List<String> authorities = new ArrayList<>(List.of("admin".equals(role) ? new String[]{"ROLE_ADMIN", "ROLE_OPERATOR"} : new String[]{"ROLE_" + role.toUpperCase()}));
         authorities.addAll(RoleBundles.of(role));
-        return client.mutateWith(SecurityMockServerConfigurers.mockJwt()
+        // With RANDOM_PORT Spring Boot 4 binds the autowired client to the real server, and a mocked JWT only works on a client bound to
+        // the application context, so this one is built from the context (the requests still go to the real routes and the real chain).
+        return WebTestClient.bindToApplicationContext(applicationContext)
+                .apply(SecurityMockServerConfigurers.springSecurity())
+                .configureClient().build()
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
                 .jwt(j -> j.subject(subject).claim("app_metadata", Map.of("role", role)))
                 .authorities(AuthorityUtils.createAuthorityList(authorities.toArray(String[]::new))));
     }
@@ -185,15 +194,14 @@ class GatewayRoutingTest {
 
     @Test
     void clientCannotSpoofIdentityHeadersOnPublicRoutes() throws Exception {
-        client.post().uri("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+        client.get().uri("/api/v1/auth/locales")
                 .header("X-User-Id", "attacker").header("X-User-Role", "admin").header("X-Internal-Api-Key", "stolen")
-                .bodyValue("{\"email\":\"a@b.se\",\"password\":\"x\"}")
                 .exchange().expectStatus().isOk();
 
         RecordedRequest upstream = upstreamRequest();
-        assertThat(upstream.getHeader("X-User-Id")).isNull();
-        assertThat(upstream.getHeader("X-User-Role")).isNull();
-        assertThat(upstream.getHeader("X-Internal-Api-Key")).isNull();
+        assertThat(upstream.getHeaders().get("X-User-Id")).isNull();
+        assertThat(upstream.getHeaders().get("X-User-Role")).isNull();
+        assertThat(upstream.getHeaders().get("X-Internal-Api-Key")).isNull();
     }
 
     @Test
@@ -201,9 +209,9 @@ class GatewayRoutingTest {
         as("operator", "op-1").get().uri("/api/v1/sessions/zone/z1").exchange().expectStatus().isOk();
 
         RecordedRequest upstream = upstreamRequest();
-        assertThat(upstream.getHeader("X-User-Id")).isEqualTo("op-1");
-        assertThat(upstream.getHeader("X-User-Role")).isEqualTo("operator");
-        assertThat(upstream.getHeader("X-Request-Id")).isNotBlank();
+        assertThat(upstream.getHeaders().get("X-User-Id")).isEqualTo("op-1");
+        assertThat(upstream.getHeaders().get("X-User-Role")).isEqualTo("operator");
+        assertThat(upstream.getHeaders().get("X-Request-Id")).isNotBlank();
         // regression: AuthForwardFilter once ran the filter chain twice for authenticated calls
         assertThat(RECORDED.poll(300, TimeUnit.MILLISECONDS)).as("no duplicate upstream call").isNull();
     }
@@ -238,14 +246,14 @@ class GatewayRoutingTest {
     @Test
     void zonesAreRoutedToTheMappingService() throws Exception {
         as("driver", "d-1").get().uri("/api/v1/zones/nearest?lng=1&lat=2&radius=300").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).startsWith("/api/v1/zones/nearest");
+        assertThat(upstreamRequest().getTarget()).startsWith("/api/v1/zones/nearest");
     }
 
     @Test
     void cameraDeviceEndpointsArePublicAndRewritten() throws Exception {
         client.post().uri("/api/v1/cameras/ingest").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"camera_id\":\"c\",\"api_key\":\"k\",\"plate\":\"ABC123\"}").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/cameras/ingest");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/cameras/ingest");
         client.get().uri("/api/v1/cameras/admin/snapshot-url").exchange().expectStatus().isUnauthorized();
     }
 
@@ -254,19 +262,19 @@ class GatewayRoutingTest {
         String viewer = "Bearer " + validToken("driver", "d-1");
         client.get().uri("/api/v1/cameras?zoneId=z1").header("Authorization", viewer).exchange().expectStatus().isOk();
         RecordedRequest list = upstreamRequest();
-        assertThat(list.getPath()).isEqualTo("/cameras?zoneId=z1");
-        assertThat(list.getHeader("X-User-Id")).isEqualTo("d-1");
+        assertThat(list.getTarget()).isEqualTo("/cameras?zoneId=z1");
+        assertThat(list.getHeaders().get("X-User-Id")).isEqualTo("d-1");
 
         client.post().uri("/api/v1/cameras/c1/capture").header("Authorization", "Bearer " + permissionToken("op-1", "ai:use"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
         RecordedRequest capture = upstreamRequest();
-        assertThat(capture.getPath()).isEqualTo("/cameras/c1/capture");
-        assertThat(capture.getHeader("X-User-Id")).isEqualTo("op-1");
+        assertThat(capture.getTarget()).isEqualTo("/cameras/c1/capture");
+        assertThat(capture.getHeaders().get("X-User-Id")).isEqualTo("op-1");
         client.post().uri("/api/v1/cameras/c1/capture").header("Authorization", "Bearer " + permissionToken("op-1", "camera:admin"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
         // the device rules are untouched by the new ones
         client.post().uri("/api/v1/cameras/heartbeat").contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/cameras/heartbeat");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/cameras/heartbeat");
     }
 
     @Test
@@ -275,15 +283,15 @@ class GatewayRoutingTest {
         client.post().uri("/api/v1/cameras/c1/calibration/scan").header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"viewId\":\"7d9f0c1e-0000-4000-8000-000000000001\"}").exchange().expectStatus().isOk();
         RecordedRequest scan = upstreamRequest();
-        assertThat(scan.getPath()).isEqualTo("/cameras/c1/calibration/scan");
+        assertThat(scan.getTarget()).isEqualTo("/cameras/c1/calibration/scan");
         assertThat(scan.getMethod()).isEqualTo("POST");
-        assertThat(scan.getHeader("X-User-Id")).isEqualTo("ca-1");
+        assertThat(scan.getHeaders().get("X-User-Id")).isEqualTo("ca-1");
 
         client.get().uri("/api/v1/cameras/c1/ptz/presets").header("Authorization", "Bearer " + permissionToken("ca-2", "camera:admin"))
                 .exchange().expectStatus().isOk();
         RecordedRequest presets = upstreamRequest();
-        assertThat(presets.getPath()).isEqualTo("/cameras/c1/ptz/presets");
-        assertThat(presets.getHeader("X-User-Id")).isEqualTo("ca-2");
+        assertThat(presets.getTarget()).isEqualTo("/cameras/c1/ptz/presets");
+        assertThat(presets.getHeaders().get("X-User-Id")).isEqualTo("ca-2");
 
         String aiOnly = "Bearer " + permissionToken("op-9", "ai:use");
         client.post().uri("/api/v1/cameras/c1/calibration/scan").header("Authorization", aiOnly)
@@ -318,12 +326,12 @@ class GatewayRoutingTest {
         String viewer = "Bearer " + permissionToken("mv-1", "spot:read");
         for (String path : List.of("/api/v1/mapping/areas", "/api/v1/mapping/areas/a1", "/api/v1/mapping/views/v1", "/api/v1/mapping/cameras/c1/views")) {
             client.get().uri(path).header("Authorization", viewer).exchange().expectStatus().isOk();
-            assertThat(upstreamRequest().getPath()).isEqualTo(path);   // not rewritten: mapping-service serves /api/v1/mapping/**
+            assertThat(upstreamRequest().getTarget()).isEqualTo(path);   // not rewritten: mapping-service serves /api/v1/mapping/**
         }
         String editor = "Bearer " + permissionToken("sw-1", "spot:write");
         client.put().uri("/api/v1/mapping/views/v1/georeference").header("Authorization", editor)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/mapping/views/v1/georeference");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/mapping/views/v1/georeference");
         client.put().uri("/api/v1/mapping/views/v1/georeference").header("Authorization", viewer)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
         client.get().uri("/api/v1/mapping/views/v1").header("Authorization", editor).exchange().expectStatus().isForbidden();
@@ -339,16 +347,19 @@ class GatewayRoutingTest {
         String id = java.util.UUID.randomUUID().toString();
         as("operator", "op-1").get().uri("/api/v1/detections?status=pending&limit=20").exchange().expectStatus().isOk();
         RecordedRequest list = upstreamRequest();
-        assertThat(list.getPath()).isEqualTo("/detections?status=pending&limit=20");   // bare path: no trailing slash
-        assertThat(list.getHeader("X-User-Id")).isEqualTo("op-1");
-        assertThat(list.getHeader("X-User-Role")).isEqualTo("operator");
+        assertThat(list.getTarget()).isEqualTo("/detections?status=pending&limit=20");   // bare path: no trailing slash
+        assertThat(list.getHeaders().get("X-User-Id")).isEqualTo("op-1");
+        assertThat(list.getHeaders().get("X-User-Role")).isEqualTo("operator");
+
+        as("operator", "op-1").get().uri("/api/v1/detections/count?reviewStatus=pending&since=2026-10-01T00:00:00Z").exchange().expectStatus().isOk();
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/detections/count?reviewStatus=pending&since=2026-10-01T00:00:00Z");
 
         client.patch().uri("/api/v1/detections/" + id + "/review").header("Authorization", "Bearer " + permissionToken("rv-1", "violation:resolve"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"decision\":\"confirmed\"}").exchange().expectStatus().isOk();
         RecordedRequest review = upstreamRequest();
-        assertThat(review.getPath()).isEqualTo("/detections/" + id + "/review");
+        assertThat(review.getTarget()).isEqualTo("/detections/" + id + "/review");
         assertThat(review.getMethod()).isEqualTo("PATCH");
-        assertThat(review.getHeader("X-User-Id")).isEqualTo("rv-1");
+        assertThat(review.getHeaders().get("X-User-Id")).isEqualTo("rv-1");
 
         client.patch().uri("/api/v1/detections/" + id + "/review").header("Authorization", "Bearer " + permissionToken("rv-2", "violation:read"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
@@ -363,17 +374,17 @@ class GatewayRoutingTest {
         String driver = "Bearer " + validToken("driver", "d-1");
         client.get().uri("/api/v1/notifications?unread=true").header("Authorization", driver).exchange().expectStatus().isOk();
         RecordedRequest list = upstreamRequest();
-        assertThat(list.getPath()).isEqualTo("/api/v1/notifications?unread=true");
-        assertThat(list.getHeader("X-User-Id")).isEqualTo("d-1");
+        assertThat(list.getTarget()).isEqualTo("/api/v1/notifications?unread=true");
+        assertThat(list.getHeaders().get("X-User-Id")).isEqualTo("d-1");
         client.post().uri("/api/v1/notifications/read-all").header("Authorization", driver).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/notifications/read-all");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/notifications/read-all");
         client.put().uri("/api/v1/notifications/push-subscription").header("Authorization", driver)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/notifications/push-subscription");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/notifications/push-subscription");
         client.get().uri("/api/v1/users/me/plates").header("Authorization", driver).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/users/me/plates");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/users/me/plates");
         client.delete().uri("/api/v1/users/me/plates/ABC123").header("Authorization", driver).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/users/me/plates/ABC123");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/users/me/plates/ABC123");
         client.get().uri("/api/v1/notifications").exchange().expectStatus().isUnauthorized();
     }
 
@@ -382,7 +393,7 @@ class GatewayRoutingTest {
         as("operator", "op-1").post().uri("/api/v1/ai/anpr/read").header("X-Internal-Api-Key", "client-guess")
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
         RecordedRequest upstream = upstreamRequest();
-        assertThat(upstream.getPath()).isEqualTo("/anpr/read");
+        assertThat(upstream.getTarget()).isEqualTo("/anpr/read");
         assertThat(upstream.getHeaders().values("X-Internal-Api-Key")).containsExactly("test-ai-detection-key");
     }
 
@@ -393,7 +404,7 @@ class GatewayRoutingTest {
         String zoneWriter = "Bearer " + permissionToken("zm-1", "zone:write", "session:read");
         client.post().uri("/api/v1/zones").header("Authorization", zoneWriter).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/zones");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/zones");
         client.get().uri("/api/v1/sessions/zone/z1").header("Authorization", zoneWriter).exchange().expectStatus().isOk();
         client.patch().uri("/api/v1/violations/" + java.util.UUID.randomUUID() + "/resolve").header("Authorization", zoneWriter)
                 .exchange().expectStatus().isForbidden();
@@ -405,10 +416,10 @@ class GatewayRoutingTest {
         client.post().uri("/api/v1/zones").header("Authorization", "Bearer " + validToken("admin", "ad-9"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
         // role=admin without the claim holds nothing
-        String noClaim = token("admin", "ad-7", "http://issuer.test/auth/v1", "authenticated", Instant.now().plusSeconds(300), SIGNING_KEY);
+        String noClaim = token("admin", "ad-7", "http://issuer.test/auth/v1", "parkview-api", Instant.now().plusSeconds(300), SIGNING_KEY);
         client.post().uri("/api/v1/zones").header("Authorization", "Bearer " + noClaim)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
-        String revoked = token(Map.of("role", "admin", "permissions", List.of()), "ad-8", "http://issuer.test/auth/v1", "authenticated",
+        String revoked = token(Map.of("role", "admin", "permissions", List.of()), "ad-8", "http://issuer.test/auth/v1", "parkview-api",
                 Instant.now().plusSeconds(300), SIGNING_KEY);
         client.post().uri("/api/v1/zones").header("Authorization", "Bearer " + revoked)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
@@ -418,7 +429,7 @@ class GatewayRoutingTest {
     void accessApiIsRoutedToTheAuthenticationServiceAndGatedByAccessPermissions() throws Exception {
         client.get().uri("/api/v1/access/roles").header("Authorization", "Bearer " + permissionToken("ad-1", "access:read"))
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/access/roles");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/access/roles");
         client.post().uri("/api/v1/access/roles").header("Authorization", "Bearer " + permissionToken("ad-1", "access:read"))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
         // defining a role is role:manage; access:manage assigns roles and sites to a user (ADR 0016)
@@ -441,13 +452,13 @@ class GatewayRoutingTest {
         String id = java.util.UUID.randomUUID().toString();
         client.post().uri("/api/v1/sessions/" + id + "/void").header("Authorization", corrector).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/sessions/" + id + "/void");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/sessions/" + id + "/void");
         client.patch().uri("/api/v1/sessions/" + id).header("Authorization", corrector).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/sessions/" + id);
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/sessions/" + id);
         client.post().uri("/api/v1/fines/" + id + "/mark-paid").header("Authorization", corrector).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/fines/" + id + "/mark-paid");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/fines/" + id + "/mark-paid");
         // the correction permissions do not open the reads or the payment route
         client.get().uri("/api/v1/sessions/search?plate=ABC123").header("Authorization", corrector).exchange().expectStatus().isForbidden();
         client.patch().uri("/api/v1/sessions/" + id + "/pay").header("Authorization", corrector).exchange().expectStatus().isForbidden();
@@ -455,7 +466,7 @@ class GatewayRoutingTest {
 
         String reader = "Bearer " + permissionToken("sv-2", "session:read", "violation:read");
         client.get().uri("/api/v1/sessions/search?plate=ABC123").header("Authorization", reader).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/sessions/search?plate=ABC123");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/sessions/search?plate=ABC123");
         client.get().uri("/api/v1/sessions/" + id + "/history").header("Authorization", reader).exchange().expectStatus().isOk();
         client.get().uri("/api/v1/fines/" + id + "/history").header("Authorization", reader).exchange().expectStatus().isOk();
         client.post().uri("/api/v1/sessions/" + id + "/end").header("Authorization", reader).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
@@ -475,13 +486,15 @@ class GatewayRoutingTest {
         client.get().uri("/api/v1/fines/plate/ABC123").header("Authorization", "Bearer " + validToken("driver", "d-1"))
                 .exchange().expectStatus().isOk();
         RecordedRequest fines = upstreamRequest();
-        assertThat(fines.getPath()).isEqualTo("/api/v1/fines/plate/ABC123");
-        assertThat(fines.getHeader("X-User-Id")).isEqualTo("d-1");
-        client.get().uri("/api/v1/users/me").header("Authorization", "Bearer " + validToken("driver", "d-1"))
+        assertThat(fines.getTarget()).isEqualTo("/api/v1/fines/plate/ABC123");
+        assertThat(fines.getHeaders().get("X-User-Id")).isEqualTo("d-1");
+        client.get().uri("/api/v1/users/me/profile").header("Authorization", "Bearer " + validToken("driver", "d-1"))
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/users/me");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/users/me/profile");
         client.get().uri("/api/v1/fines/f1").exchange().expectStatus().isUnauthorized();
-        client.get().uri("/api/v1/users/me").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/users/me/profile").exchange().expectStatus().isUnauthorized();
+        // a path that authentication-service does not serve is no longer let through by a prefix rule
+        client.get().uri("/api/v1/users/me").header("Authorization", "Bearer " + validToken("driver", "d-1")).exchange().expectStatus().isForbidden();
         assertThat(RECORDED.poll(300, TimeUnit.MILLISECONDS)).as("nothing reached upstream without a token").isNull();
     }
 
@@ -491,12 +504,12 @@ class GatewayRoutingTest {
         client.post().uri("/api/v1/fines/f1/dispute").header("Authorization", driver).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"message\":\"I disagree with this fine\"}").exchange().expectStatus().isOk();
         RecordedRequest opened = upstreamRequest();
-        assertThat(opened.getPath()).isEqualTo("/api/v1/fines/f1/dispute");
-        assertThat(opened.getHeader("X-User-Id")).isEqualTo("d-1");
+        assertThat(opened.getTarget()).isEqualTo("/api/v1/fines/f1/dispute");
+        assertThat(opened.getHeaders().get("X-User-Id")).isEqualTo("d-1");
         client.get().uri("/api/v1/fines/f1/explanation").header("Authorization", driver).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/fines/f1/explanation");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/fines/f1/explanation");
         client.post().uri("/api/v1/disputes/d1/withdraw").header("Authorization", driver).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/disputes/d1/withdraw");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/disputes/d1/withdraw");
 
         // the queue, the decision and the evidence are not for drivers: nothing reaches rule-service
         client.get().uri("/api/v1/disputes?status=open").header("Authorization", driver).exchange().expectStatus().isForbidden();
@@ -508,19 +521,19 @@ class GatewayRoutingTest {
 
         String manager = "Bearer " + permissionToken("op-7", "fine:read", "fine:manage", "violation:read");
         client.get().uri("/api/v1/disputes?status=open&zoneId=z1").header("Authorization", manager).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/disputes?status=open&zoneId=z1");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/disputes?status=open&zoneId=z1");
         client.post().uri("/api/v1/disputes/d1/decision").header("Authorization", manager).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"outcome\":\"upheld\",\"note\":\"The evidence is clear\"}").exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/disputes/d1/decision");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/disputes/d1/decision");
         client.get().uri("/api/v1/fines/f1/evidence").header("Authorization", manager).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).isEqualTo("/api/v1/fines/f1/evidence");
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/fines/f1/evidence");
     }
 
     @Test
     void fileAndMapHistoryRulesNeedTheirPermissionButEvidenceUrlsStayOpenForOwners() throws Exception {
         String viewer = "Bearer " + permissionToken("op-2", "file:view", "spot:read");
         client.get().uri("/api/v1/files/snapshots/url?key=cameras/c1/x.jpg").header("Authorization", viewer).exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getPath()).startsWith("/api/v1/files/snapshots/url");
+        assertThat(upstreamRequest().getTarget()).startsWith("/api/v1/files/snapshots/url");
         client.get().uri("/api/v1/mapping/zones/z1/versions").header("Authorization", viewer).exchange().expectStatus().isOk();
         // the management read of a zone is zone:read; the public catalogue twin needs only a token
         client.get().uri("/api/v1/mapping/zones/z1").header("Authorization", viewer).exchange().expectStatus().isForbidden();
@@ -543,7 +556,7 @@ class GatewayRoutingTest {
     void aValidEs256TokenIsAcceptedAndMapsToTheRole() throws Exception {
         client.get().uri("/api/v1/sessions/zone/z1").header("Authorization", "Bearer " + validToken("operator", "op-9"))
                 .exchange().expectStatus().isOk();
-        assertThat(upstreamRequest().getHeader("X-User-Id")).isEqualTo("op-9");
+        assertThat(upstreamRequest().getHeaders().get("X-User-Id")).isEqualTo("op-9");
         client.get().uri("/api/v1/sessions/zone/z1").header("Authorization", "Bearer " + validToken("driver", "d-9"))
                 .exchange().expectStatus().isForbidden();
     }
@@ -552,10 +565,10 @@ class GatewayRoutingTest {
     void tokensWithWrongIssuerAudienceExpiryKeyOrAlgorithmAreRejected() throws Exception {
         ECKey other = new ECKeyGenerator(Curve.P_256).keyID("test-key").generate();   // same kid, different key
         String[] bad = {
-                token("admin", "x", "http://evil.test/auth/v1", "authenticated", Instant.now().plusSeconds(300), SIGNING_KEY),
+                token("admin", "x", "http://evil.test/auth/v1", "parkview-api", Instant.now().plusSeconds(300), SIGNING_KEY),
                 token("admin", "x", "http://issuer.test/auth/v1", "other-audience", Instant.now().plusSeconds(300), SIGNING_KEY),
-                token("admin", "x", "http://issuer.test/auth/v1", "authenticated", Instant.now().minusSeconds(3600), SIGNING_KEY),
-                token("admin", "x", "http://issuer.test/auth/v1", "authenticated", Instant.now().plusSeconds(300), other),
+                token("admin", "x", "http://issuer.test/auth/v1", "parkview-api", Instant.now().minusSeconds(3600), SIGNING_KEY),
+                token("admin", "x", "http://issuer.test/auth/v1", "parkview-api", Instant.now().plusSeconds(300), other),
                 hs256Token(),
                 "not-a-jwt"
         };
@@ -568,7 +581,7 @@ class GatewayRoutingTest {
 
     private static String hs256Token() throws JOSEException {
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), new JWTClaimsSet.Builder()
-                .issuer("http://issuer.test/auth/v1").audience("authenticated").subject("x")
+                .issuer("http://issuer.test/auth/v1").audience("parkview-api").subject("x")
                 .expirationTime(Date.from(Instant.now().plusSeconds(300))).claim("app_metadata", Map.of("role", "admin")).build());
         jwt.sign(new MACSigner("0123456789abcdef0123456789abcdef"));
         return jwt.serialize();
@@ -581,8 +594,8 @@ class GatewayRoutingTest {
         String token = validToken("operator", "op-1");
         client.get().uri("/api/v1/events/stream/operator?zoneId=z1&token=" + token).exchange().expectStatus().isOk();
         RecordedRequest upstream = upstreamRequest();
-        assertThat(upstream.getPath()).isEqualTo("/api/v1/events/stream/operator?zoneId=z1");
-        assertThat(upstream.getHeader("Authorization")).isEqualTo("Bearer " + token);
+        assertThat(upstream.getTarget()).isEqualTo("/api/v1/events/stream/operator?zoneId=z1");
+        assertThat(upstream.getHeaders().get("Authorization")).isEqualTo("Bearer " + token);
     }
 
     @Test
@@ -601,20 +614,58 @@ class GatewayRoutingTest {
     }
 
     @Test
-    void oversizedBodyOnCredentialEndpointIsRejected() {
-        String big = "x".repeat(40_000);
-        client.post().uri("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"email\":\"" + big + "\"}").exchange()
-                .expectStatus().isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+    void theLanguageListIsRoutedToIdentityServiceWithoutATokenAndTheSignInPathsOfTheFormerFacadeAreNot() throws Exception {
+        client.get().uri("/api/v1/auth/locales").exchange().expectStatus().isOk();
+        assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/auth/locales");
+
+        // Keycloak signs people in, not a service behind the gateway: no route, no rule, denied before any service is called
+        for (String path : List.of("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh", "/api/v1/auth/reset-password",
+                "/api/v1/auth/oauth/authorize", "/api/v1/auth/oauth/token", "/api/v1/auth/logout")) {
+            client.post().uri(path).contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isUnauthorized();
+        }
+        client.get().uri("/api/v1/auth/me").exchange().expectStatus().isUnauthorized();
     }
 
     @Test
-    void credentialEndpointsAreRateLimitedPerClient() {
+    void oversizedBodyOnTheStrictPublicEndpointIsRejected() {
+        String big = "x".repeat(40_000);
+        client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"plate\":\"" + big + "\"}").exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+    }
+
+    @Test
+    void theStrictPublicEndpointIsRateLimitedPerClient() {
         int tooMany = 0;
         for (int i = 0; i < 12; i++) {
-            var result = client.post().uri("/api/v1/auth/login").header("X-Forwarded-For", "203.0.113.7")
-                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"email\":\"a@b.se\",\"password\":\"x\"}")
+            var result = client.post().uri("/api/v1/public/fines/f1/lookup").header("X-Forwarded-For", "203.0.113.7")
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"plate\":\"ABC123\"}")
                     .exchange().returnResult(String.class);
+            if (result.getStatus().value() == 429) {
+                tooMany++;
+            }
+        }
+        assertThat(tooMany).as("requests beyond the burst of 5 are throttled").isGreaterThan(0);
+    }
+
+    /** ADR 0020: the public fine page needs no token, carries no identity, takes only a small body and is limited like a sign-in. */
+    @Test
+    void thePublicFinePageIsRoutedWithoutATokenAndLimitedLikeASignIn() throws Exception {
+        client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", "attacker").header("X-User-Role", "admin")
+                .bodyValue("{\"plate\":\"ABC123\"}").exchange().expectStatus().isOk();
+        RecordedRequest upstream = upstreamRequest();
+        assertThat(upstream.getTarget()).isEqualTo("/api/v1/public/fines/f1/lookup");
+        assertThat(upstream.getHeaders().get("X-User-Id")).isNull();
+        assertThat(upstream.getHeaders().get("X-User-Role")).isNull();
+
+        client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"plate\":\"" + "x".repeat(40_000) + "\"}").exchange().expectStatus().isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+
+        int tooMany = 0;
+        for (int i = 0; i < 12; i++) {
+            var result = client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"plate\":\"ABC123\"}").exchange().returnResult(String.class);
             if (result.getStatus().value() == 429) {
                 tooMany++;
             }
@@ -624,11 +675,11 @@ class GatewayRoutingTest {
 
     @Test
     void aSpoofedXForwardedForDoesNotGiveTheCallerABucketOfItsOwn() {
-        // trusted-proxies=0: X-Forwarded-For is ignored, so a new "client address" per request does not escape the login limit
+        // trusted-proxies=0: X-Forwarded-For is ignored, so a new "client address" per request does not escape the limit of the strict public endpoint
         int tooMany = 0;
         for (int i = 0; i < 12; i++) {
-            var result = client.post().uri("/api/v1/auth/login").header("X-Forwarded-For", "198.51.100." + (i + 1))
-                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"email\":\"a@b.se\",\"password\":\"x\"}")
+            var result = client.post().uri("/api/v1/public/fines/f1/lookup").header("X-Forwarded-For", "198.51.100." + (i + 1))
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"plate\":\"ABC123\"}")
                     .exchange().returnResult(String.class);
             if (result.getStatus().value() == 429) {
                 tooMany++;

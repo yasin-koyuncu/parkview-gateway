@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * claim being the only source of permissions, the explicit "any valid token" rules and the deny-by-default cases. Runs on a mock server (no sockets), so it also works where Netty
  * cannot open a loopback connection.
  */
-@SpringBootTest(classes = AuthorizationTestApp.class, properties = {"SUPABASE_URL=http://issuer.test", "parkview.gateway.trusted-proxies=0"})
+@SpringBootTest(classes = AuthorizationTestApp.class, properties = {"PARKVIEW_SECURITY_ISSUER=http://issuer.test", "parkview.gateway.trusted-proxies=0"})
 class AuthorizationMatrixTest {
 
     /** method, path, permission that guards it (see parkview.gateway.rules). */
@@ -45,6 +45,7 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.POST, "/api/v1/cameras/c1/calibration/scan", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/cameras/c1/ptz/presets", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections", "violation:read"),
+                new Guarded(HttpMethod.GET, "/api/v1/detections/count", "violation:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections/d1", "violation:read"),
                 new Guarded(HttpMethod.PATCH, "/api/v1/detections/d1/review", "violation:resolve"),
                 new Guarded(HttpMethod.GET, "/api/v1/lookup/plate/ABC123", "lookup:vehicle"),
@@ -250,15 +251,18 @@ class AuthorizationMatrixTest {
         assertThat(status(HttpMethod.GET, "/api/v1/sessions/7/history", driver)).isEqualTo(403);
         // the finer rules apply to the listed methods only
         assertThat(status(HttpMethod.GET, "/api/v1/sessions/7/end", driver)).as("not listed for GET: denied").isEqualTo(403);
-        assertThat(status(HttpMethod.GET, "/api/v1/fines/f1/void", driver)).isEqualTo(200);
-        assertThat(status(HttpMethod.POST, "/api/v1/fines/f1/history", driver)).isEqualTo(200);
+        // ... and so does the list of fine endpoints that need only a token: there is no prefix rule behind it any more
+        assertThat(status(HttpMethod.GET, "/api/v1/fines/f1/void", driver)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/v1/fines/f1/history", driver)).isEqualTo(403);
     }
 
     @Test
     void permissionNamesAreMatchedExactlyNotByPrefixOrCase() {
-        for (String near : List.of("zone", "zone:", "zone:*", "Zone:Write", "zone:write ", "zone:writer", "*")) {
+        for (String near : List.of("zone", "zone:", "zone:*", "Zone:Write", "zone:writer", "zone: write", "*")) {
             assertThat(status(HttpMethod.POST, "/api/v1/zones", Map.of("permissions", List.of(near)))).as(near).isEqualTo(403);
         }
+        // the one tolerance of parkview-platform (PermissionClaims.parse): blanks around the name are trimmed, nothing inside it
+        assertThat(status(HttpMethod.POST, "/api/v1/zones", Map.of("permissions", List.of(" zone:write ")))).isEqualTo(200);
     }
 
     // ── access management routes ────────────────────────────────────────────────
@@ -453,7 +457,7 @@ class AuthorizationMatrixTest {
         assertThat(status(HttpMethod.GET, "/api/v1/fines/f1/evidence", reader)).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/disputes", reader)).isEqualTo(403);
         // the finer rules apply to the listed methods only: the evidence is GET, withdraw is POST
-        assertThat(status(HttpMethod.POST, "/api/v1/fines/f1/evidence", driver)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/v1/fines/f1/evidence", driver)).isEqualTo(403);
         assertThat(status(HttpMethod.GET, "/api/v1/disputes/d1/withdraw", driver)).isEqualTo(403);
     }
 
@@ -462,13 +466,63 @@ class AuthorizationMatrixTest {
     @Test
     void finesAndUserProfileNeedOnlyAValidToken() {
         for (String path : List.of("/api/v1/fines/plate/ABC123", "/api/v1/fines/zone/z1", "/api/v1/fines/site/s1", "/api/v1/fines/f1",
-                "/api/v1/users/me")) {
+                "/api/v1/users/me/profile")) {
             assertThat(status(HttpMethod.GET, path, null)).as(path + " anonymous").isEqualTo(401);
             assertThat(status(HttpMethod.GET, path, Map.of("role", "driver", "permissions", List.of()))).as(path + " driver").isEqualTo(200);
             assertThat(status(HttpMethod.GET, path, Map.of("role", "operator", "permissions", List.of()))).as(path + " operator").isEqualTo(200);
         }
-        assertThat(status(HttpMethod.PUT, "/api/v1/users/me", Map.of("role", "driver"))).isEqualTo(200);
-        assertThat(status(HttpMethod.PUT, "/api/v1/users/me", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.PUT, "/api/v1/users/me/profile", Map.of("role", "driver"))).isEqualTo(200);
+        assertThat(status(HttpMethod.PUT, "/api/v1/users/me/profile", null)).isEqualTo(401);
+    }
+
+    @Test
+    void theEndpointsOfFinesUsersAndNotificationsAreListedByMethodAndNoPrefixLetsOthersThrough() {
+        record Call(HttpMethod method, String path) {
+        }
+        Map<String, Object> driver = Map.of("role", "driver", "permissions", List.of());
+        for (Call call : List.of(
+                new Call(HttpMethod.GET, "/api/v1/fines/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/fines/site/s1"),
+                new Call(HttpMethod.GET, "/api/v1/fines/zone/z1"), new Call(HttpMethod.GET, "/api/v1/fines/f1"),
+                new Call(HttpMethod.HEAD, "/api/v1/fines/f1"), new Call(HttpMethod.HEAD, "/api/v1/fines/f1/explanation"),
+                new Call(HttpMethod.GET, "/api/v1/users/me/profile"), new Call(HttpMethod.GET, "/api/v1/users/me/plates"),
+                new Call(HttpMethod.POST, "/api/v1/users/me/plates"), new Call(HttpMethod.DELETE, "/api/v1/users/me/plates/p1"),
+                new Call(HttpMethod.PUT, "/api/v1/users/me/profile"))) {
+            assertThat(status(call.method(), call.path(), driver)).as(call + " driver").isEqualTo(200);
+            assertThat(status(call.method(), call.path(), null)).as(call + " anonymous").isEqualTo(401);
+        }
+        // paths and methods the services do not serve were open to every signed-in user through `/fines/**`, `/users/**` and
+        // `/notifications/**`: now denied (HEAD of the permission-gated reads too: it passed with a plain token before)
+        for (Call call : List.of(
+                new Call(HttpMethod.GET, "/api/v1/fines"), new Call(HttpMethod.POST, "/api/v1/fines"), new Call(HttpMethod.POST, "/api/v1/fines/f1"),
+                new Call(HttpMethod.DELETE, "/api/v1/fines/f1"), new Call(HttpMethod.HEAD, "/api/v1/fines/f1/history"),
+                new Call(HttpMethod.HEAD, "/api/v1/fines/f1/evidence"), new Call(HttpMethod.GET, "/api/v1/fines/f1/other"),
+                new Call(HttpMethod.GET, "/api/v1/users/me"), new Call(HttpMethod.PUT, "/api/v1/users/me/plates"),
+                new Call(HttpMethod.GET, "/api/v1/users/me/plates/p1"), new Call(HttpMethod.DELETE, "/api/v1/users/me/profile"),
+                new Call(HttpMethod.GET, "/api/v1/notifications/n1"), new Call(HttpMethod.DELETE, "/api/v1/notifications/n1"),
+                new Call(HttpMethod.GET, "/api/v1/notifications/read-all"), new Call(HttpMethod.GET, "/api/v1/notifications/push-subscription"))) {
+            assertThat(status(call.method(), call.path(), driver)).as(call + " driver").isEqualTo(403);
+            assertThat(status(call.method(), call.path(), null)).as(call + " anonymous").isEqualTo(401);
+        }
+    }
+
+    @Test
+    void onlyTheLanguageListIsPublicUnderAuthAndTheSignInPathsOfTheFormerFacadeAreDenied() {
+        // signing in is Keycloak's (ADR 0022 D4, ADR 0023 D5): the gateway has no rule for any of these any more, so they are denied (401 without a token, 403 with one)
+        Map<String, Object> driver = Map.of("role", "driver", "permissions", List.of());
+        for (String path : List.of("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh", "/api/v1/auth/reset-password",
+                "/api/v1/auth/oauth/authorize", "/api/v1/auth/oauth/token", "/api/v1/auth/logout")) {
+            assertThat(status(HttpMethod.POST, path, null)).as("POST " + path).isEqualTo(401);
+            assertThat(status(HttpMethod.POST, path, driver)).as("POST " + path + " signed in").isEqualTo(403);
+            assertThat(status(HttpMethod.GET, path, null)).as("GET " + path).isEqualTo(401);
+        }
+        assertThat(status(HttpMethod.GET, "/api/v1/auth/me", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.GET, "/api/v1/auth/me", driver)).isEqualTo(403);
+        assertThat(status(HttpMethod.GET, "/api/v1/auth/locales", null)).isEqualTo(200);
+        assertThat(status(HttpMethod.HEAD, "/api/v1/auth/locales", null)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/v1/auth/locales", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.GET, "/api/v1/auth", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.POST, "/api/v1/auth/other", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.POST, "/api/v1/auth/oauth", null)).isEqualTo(401);
     }
 
     // ── permits: reads and writes apart ─────────────────────────────────────────
@@ -611,11 +665,34 @@ class AuthorizationMatrixTest {
 
     @Test
     void publicAndAuthenticatedRoutesAreUnchanged() {
-        assertThat(status(HttpMethod.POST, "/api/v1/auth/login", null)).isEqualTo(200);
+        assertThat(status(HttpMethod.GET, "/api/v1/auth/locales", null)).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/sessions/count/active", null)).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/zones/nearest", Map.of("role", "driver"))).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/mapping/zones/z1/spots", Map.of("role", "driver"))).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/sessions/plate/ABC123", null)).isEqualTo(401);
+        // the public catalogue (ADR 0017): one zone is a read for any signed-in user, a driver included, not for anonymous callers
+        assertThat(status(HttpMethod.GET, "/api/v1/zones/z1", Map.of("role", "driver", "permissions", List.of()))).isEqualTo(200);
+        assertThat(status(HttpMethod.GET, "/api/v1/zones/z1", null)).isEqualTo(401);
+    }
+
+    /** ADR 0020: a fine is read with its number and the plate without a token, and only through this one path and method. */
+    @Test
+    void thePublicFinePageIsOpenForItsOwnPathAndMethodOnly() {
+        assertThat(status(HttpMethod.POST, "/api/v1/public/fines/f1/lookup", null)).isEqualTo(200);
+
+        // not the other methods, not a longer or other path, not the fine endpoints next to it: those need a token
+        for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+            assertThat(status(method, "/api/v1/public/fines/f1/lookup", null)).as(method + " anonymous").isEqualTo(401);
+            assertThat(status(method, "/api/v1/public/fines/f1/lookup", everything())).as(method + " with every permission").isEqualTo(403);
+        }
+        for (String path : List.of("/api/v1/public/fines/f1/lookup/more", "/api/v1/public/fines/f1", "/api/v1/public/fines/f1/explanation",
+                "/api/v1/public/fines", "/api/v1/public/other")) {
+            assertThat(status(HttpMethod.POST, path, null)).as(path + " anonymous").isEqualTo(401);
+            assertThat(status(HttpMethod.POST, path, everything())).as(path + " with every permission").isEqualTo(403);
+        }
+        assertThat(status(HttpMethod.GET, "/api/v1/fines/f1", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.GET, "/api/v1/fines/f1/explanation", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.POST, "/api/v1/fines/f1/dispute", null)).isEqualTo(401);
     }
 
     // ── deny by default: nothing is open unless a rule says so ──────────────────
@@ -638,7 +715,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/mapping/sites/s1/other"), new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/rules"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/sites/s1/x/y"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/unknown"), new Call(HttpMethod.GET, "/api/v1/mapping/sites/s1/rules"),
-                new Call(HttpMethod.GET, "/api/v1/zones/z1"), new Call(HttpMethod.GET, "/api/v1/zones/z1/other"),
+                new Call(HttpMethod.GET, "/api/v1/zones/z1/other"), new Call(HttpMethod.GET, "/api/v1/users/me"),
                 new Call(HttpMethod.GET, "/api/v1/sites/s1/other"),
                 new Call(HttpMethod.GET, "/api/v1/events"), new Call(HttpMethod.GET, "/api/v1/events/stream"),
                 new Call(HttpMethod.POST, "/api/v1/events/stream/driver"),
@@ -647,6 +724,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.DELETE, "/api/v1/files/snapshots/url"),
                 new Call(HttpMethod.GET, "/api/v1/payments"), new Call(HttpMethod.GET, "/api/v1/payments/fines/f1/checkout"),
                 new Call(HttpMethod.POST, "/api/v1/payments/review"), new Call(HttpMethod.GET, "/api/v1/payments/other"),
+                new Call(HttpMethod.POST, "/api/v1/payments/methods"), new Call(HttpMethod.GET, "/api/v1/payments/methods/card"),
                 new Call(HttpMethod.GET, "/api/v1/payments/webhook"))) {
             assertThat(status(call.method(), call.path(), everything())).as(call + " with every role and permission").isEqualTo(403);
             assertThat(status(call.method(), call.path(), Map.of("role", "driver", "permissions", List.of()))).as(call + " driver").isEqualTo(403);
@@ -689,6 +767,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/events/stream/driver"),
                 new Call(HttpMethod.POST, "/api/v1/payments/fines/f1/checkout"), new Call(HttpMethod.POST, "/api/v1/payments/sessions/s1/checkout"),
                 new Call(HttpMethod.GET, "/api/v1/payments/history"), new Call(HttpMethod.GET, "/api/v1/payments/review"),
+                new Call(HttpMethod.GET, "/api/v1/payments/methods"),
                 new Call(HttpMethod.GET, "/api/v1/files/evidence/f1/url"),
                 new Call(HttpMethod.GET, "/api/v1/cameras"), new Call(HttpMethod.GET, "/api/v1/cameras/c1"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/spots"), new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/geojson"),

@@ -1,7 +1,7 @@
 package com.parkview.gateway.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -14,12 +14,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Keeps {@link Permissions} identical to {@code smart-parking-e2e/contracts/permissions.json}. Skipped when the e2e repo
+ * Keeps {@link Permissions} identical to {@code parkview-e2e/contracts/permissions.json}. Skipped when the e2e repo
  * is not checked out next to this one (CI builds of a single repository).
  */
 class PermissionsContractTest {
 
-    private static final Path CONTRACT = Path.of("..", "smart-parking-e2e", "contracts", "permissions.json");
+    private static final Path CONTRACT = Path.of("..", "parkview-e2e", "contracts", "permissions.json");
 
     @Test
     void catalogueAndTestRoleBundlesMatchTheContract() throws IOException {
@@ -27,7 +27,7 @@ class PermissionsContractTest {
         JsonNode contract = new ObjectMapper().readTree(Files.readString(CONTRACT));
 
         Set<String> names = new HashSet<>();
-        contract.get("permissions").fieldNames().forEachRemaining(names::add);
+        contract.get("permissions").propertyNames().forEach(names::add);
         assertThat(Permissions.ALL).isEqualTo(names);
 
         for (String role : new String[]{"admin", "operator", "driver"}) {
