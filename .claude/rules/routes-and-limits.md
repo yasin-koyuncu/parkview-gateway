@@ -31,7 +31,7 @@ Routing is separate from authorisation: a route without a rule in the matrix is 
 - With `DOCS_ENABLED=true` the Swagger UI entries and `/docs/<name>/v3/api-docs` routes are generated from `parkview.gateway.services` (`docs: false` for ingestion and ai); never enable it in production.
 - Global filters: `SseTokenForwardFilter` (-2) moves `?token=` into the `Authorization` header on the SSE paths and removes it from the URL, `AuthForwardFilter` (-1) sets the informational `X-User-Id` and `X-User-Role`,
   `AccessLogFilter` logs route id, status, duration and user id, never paths or query strings.
-- Rate-limit key: the authenticated user, otherwise the client address (the proxy setting: CLAUDE.md §3). `server.forward-headers-strategy` stays unset on purpose.
+- Rate-limit key: the authenticated user, otherwise the client address (the proxy setting: CLAUDE.md §3). `server.request.header.forwarded.strategy` (was `server.forward-headers-strategy`) stays unset on purpose.
 
 ## Tests
 
