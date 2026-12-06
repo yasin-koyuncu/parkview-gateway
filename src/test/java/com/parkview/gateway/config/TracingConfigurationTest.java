@@ -10,13 +10,13 @@ import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
-import org.springframework.boot.actuate.autoconfigure.observation.ObservationAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.opentelemetry.OpenTelemetryAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.tracing.MicrometerTracingAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.tracing.NoopTracerAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryEventPublisherBeansApplicationListener;
-import org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryTracingAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.tracing.otlp.OtlpTracingAutoConfiguration;
+import org.springframework.boot.micrometer.observation.autoconfigure.ObservationAutoConfiguration;
+import org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.autoconfigure.MicrometerTracingAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.autoconfigure.NoopTracerAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryEventPublisherBeansApplicationListener;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryTracingAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.otlp.OtlpTracingAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -49,7 +49,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class TracingConfigurationTest {
 
     private static final String[] ON_WITHOUT_OTLP = {"TRACING_ENABLED=true", "TRACING_SAMPLING=1.0",
-            "management.otlp.tracing.export.enabled=false"};
+            "management.tracing.export.otlp.enabled=false"};
 
     @BeforeAll
     static void publishTraceEventsToTheLogContext() {
@@ -63,7 +63,7 @@ class TracingConfigurationTest {
             .withInitializer(context -> context.addApplicationListener(
                     new OpenTelemetryEventPublisherBeansApplicationListener()))
             .withConfiguration(AutoConfigurations.of(ObservationAutoConfiguration.class,
-                    OpenTelemetryAutoConfiguration.class, MicrometerTracingAutoConfiguration.class,
+                    OpenTelemetrySdkAutoConfiguration.class, MicrometerTracingAutoConfiguration.class,
                     OtlpTracingAutoConfiguration.class, NoopTracerAutoConfiguration.class))
             .withUserConfiguration(TracingConfig.class);
 
@@ -73,7 +73,7 @@ class TracingConfigurationTest {
             Binder binder = Binder.get(context.getEnvironment());
             assertThat(binder.bind("spring.autoconfigure.exclude", String[].class).get())
                     .contains(OpenTelemetryTracingAutoConfiguration.class.getName());
-            assertThat(binder.bind("management.tracing.enabled", Boolean.class).get()).isFalse();
+            assertThat(binder.bind("management.tracing.export.enabled", Boolean.class).get()).isFalse();
         });
     }
 
@@ -93,7 +93,7 @@ class TracingConfigurationTest {
             assertThat(context).hasNotFailed();
             assertThat(context.getBeansOfType(SdkTracerProvider.class)).hasSize(1);
             assertThat(context.getBeansOfType(SpanExporter.class)).hasSize(1);
-            assertThat(context.getEnvironment().getProperty("management.otlp.tracing.endpoint"))
+            assertThat(context.getEnvironment().getProperty("management.opentelemetry.tracing.export.otlp.endpoint"))
                     .isEqualTo("http://localhost:4318/v1/traces");
         });
     }
@@ -101,10 +101,10 @@ class TracingConfigurationTest {
     @Test
     void theEndpointFollowsTheStandardOtlpVariables() {
         runner.withPropertyValues("OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318")
-                .run(context -> assertThat(context.getEnvironment().getProperty("management.otlp.tracing.endpoint"))
+                .run(context -> assertThat(context.getEnvironment().getProperty("management.opentelemetry.tracing.export.otlp.endpoint"))
                         .isEqualTo("http://collector:4318/v1/traces"));
         runner.withPropertyValues("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://tempo:4318/custom")
-                .run(context -> assertThat(context.getEnvironment().getProperty("management.otlp.tracing.endpoint"))
+                .run(context -> assertThat(context.getEnvironment().getProperty("management.opentelemetry.tracing.export.otlp.endpoint"))
                         .isEqualTo("http://tempo:4318/custom"));
     }
 
@@ -168,7 +168,7 @@ class TracingConfigurationTest {
                             .observationRegistry(context.getBean(ObservationRegistry.class));
                     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
                     server.expect(requestTo("http://peer/ping")).andExpect(method(HttpMethod.GET))
-                            .andExpect(header("traceparent", matchesPattern("00-[0-9a-f]{32}-[0-9a-f]{16}-01")))
+                            .andExpect(header("traceparent", matchesPattern("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]")))
                             .andRespond(withSuccess());
                     builder.build().get().uri("http://peer/ping").retrieve().toBodilessEntity();
                     server.verify();

@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.parkview.platform</groupId>
         <artifactId>parkview-parent</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <version>2.0.0-SNAPSHOT</version>
         <relativePath/>
     </parent>
 
@@ -19,7 +19,9 @@
     <properties>
         <!-- the parent sets 21; the gateway runs on 24 -->
         <java.version>24</java.version>
-        <spring-cloud.version>2025.0.0</spring-cloud.version>
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <!-- the OkHttp 5 line that opentelemetry-exporter-sender-okhttp brings in (mvn dependency:tree), for mockwebserver3 -->
+        <okhttp.version>5.5.1</okhttp.version>
     </properties>
 
     <repositories>
@@ -51,7 +53,7 @@
         <!-- Spring Cloud Gateway (reactive) -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-gateway</artifactId>
+            <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
         </dependency>
 
         <!-- JWT resource server -->
@@ -79,6 +81,11 @@
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
         <!-- Distributed tracing (off unless TRACING_ENABLED=true): Micrometer Tracing on the OpenTelemetry SDK, OTLP export -->
+        <dependency>
+            <!-- Spring Boot 4 moved OpenTelemetryTracingAutoConfiguration and the OTLP properties out of the actuator auto-configure module -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-otel</artifactId>
@@ -108,6 +115,17 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-micrometer-metrics-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- @AutoConfigureWebTestClient and WebTestClient: not in spring-boot-starter-test any more -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
@@ -118,13 +136,15 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- OkHttp 5 (okhttp-jvm) comes with the OTLP exporter; the 4.x mockwebserver that Spring Cloud's BOM pins clashes with it (same okhttp3 packages) -->
             <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>mockwebserver</artifactId>
+            <artifactId>mockwebserver3</artifactId>
+            <version>${okhttp.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

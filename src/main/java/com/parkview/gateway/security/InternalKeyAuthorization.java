@@ -4,6 +4,7 @@ import com.parkview.gateway.config.SecurityProperties;
 import com.parkview.gateway.web.PlatformHeaders;
 import com.parkview.platform.security.InternalApiKeys;
 import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
@@ -24,7 +25,7 @@ public class InternalKeyAuthorization implements ReactiveAuthorizationManager<Au
     }
 
     @Override
-    public Mono<AuthorizationDecision> check(Mono<Authentication> authentication, AuthorizationContext context) {
+    public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
         String presented = context.getExchange().getRequest().getHeaders().getFirst(PlatformHeaders.INTERNAL_API_KEY);
         return Mono.just(new AuthorizationDecision(keys.check(presented) != InternalApiKeys.Result.NONE));
     }

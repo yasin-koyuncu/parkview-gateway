@@ -1,7 +1,7 @@
 package com.parkview.gateway.web;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.MessageSource;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -61,7 +61,7 @@ public class ProblemWriter {
         byte[] bytes;
         try {
             bytes = mapper.writeValueAsBytes(body);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             bytes = ("{\"status\":" + status.value() + "}").getBytes(StandardCharsets.UTF_8);
         }
         exchange.getResponse().setStatusCode(status);
