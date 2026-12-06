@@ -26,6 +26,7 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -77,6 +78,9 @@ class GatewayRoutingTest {
 
     @Autowired
     RouteLocator routeLocator;
+
+    @Autowired
+    ApplicationContext applicationContext;
 
     private static ECKey generateKey() {
         try {
@@ -162,7 +166,12 @@ class GatewayRoutingTest {
     private WebTestClient as(String role, String subject) {
         List<String> authorities = new ArrayList<>(List.of("admin".equals(role) ? new String[]{"ROLE_ADMIN", "ROLE_OPERATOR"} : new String[]{"ROLE_" + role.toUpperCase()}));
         authorities.addAll(RoleBundles.of(role));
-        return client.mutateWith(SecurityMockServerConfigurers.mockJwt()
+        // With RANDOM_PORT Spring Boot 4 binds the autowired client to the real server, and a mocked JWT only works on a client bound to
+        // the application context, so this one is built from the context (the requests still go to the real routes and the real chain).
+        return WebTestClient.bindToApplicationContext(applicationContext)
+                .apply(SecurityMockServerConfigurers.springSecurity())
+                .configureClient().build()
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
                 .jwt(j -> j.subject(subject).claim("app_metadata", Map.of("role", role)))
                 .authorities(AuthorityUtils.createAuthorityList(authorities.toArray(String[]::new))));
     }
@@ -622,7 +631,7 @@ class GatewayRoutingTest {
         String big = "x".repeat(40_000);
         client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"plate\":\"" + big + "\"}").exchange()
-                .expectStatus().isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+                .expectStatus().isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
     }
 
     @Test
@@ -651,7 +660,7 @@ class GatewayRoutingTest {
         assertThat(upstream.getHeaders().get("X-User-Role")).isNull();
 
         client.post().uri("/api/v1/public/fines/f1/lookup").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"plate\":\"" + "x".repeat(40_000) + "\"}").exchange().expectStatus().isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+                .bodyValue("{\"plate\":\"" + "x".repeat(40_000) + "\"}").exchange().expectStatus().isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
 
         int tooMany = 0;
         for (int i = 0; i < 12; i++) {
