@@ -711,6 +711,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/sessions/7/end"), new Call(HttpMethod.GET, "/api/v1/sessions/7/pay"),
                 new Call(HttpMethod.DELETE, "/api/v1/sessions/7"), new Call(HttpMethod.GET, "/api/v1/sessions/a/b/c"),
                 new Call(HttpMethod.GET, "/api/v1/violations"), new Call(HttpMethod.POST, "/api/v1/violations/plate/ABC123"),
+                new Call(HttpMethod.GET, "/api/v1/parking-status"), new Call(HttpMethod.POST, "/api/v1/parking-status/plate/ABC123"),
                 new Call(HttpMethod.GET, "/api/v1/mapping"), new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/other"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/sites/s1/other"), new Call(HttpMethod.GET, "/api/v1/mapping/zones/z1/rules"),
                 new Call(HttpMethod.GET, "/api/v1/mapping/sites/s1/x/y"),
@@ -761,7 +762,7 @@ class AuthorizationMatrixTest {
         Map<String, Object> driver = Map.of("role", "driver", "permissions", List.of());
         Map<String, Object> holdsNothing = permissionsOnly(Set.of());   // a valid token without a role or any permission
         for (Call call : List.of(
-                new Call(HttpMethod.GET, "/api/v1/violations/plate/ABC123"),
+                new Call(HttpMethod.GET, "/api/v1/violations/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/parking-status/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/permits/mine"),
                 new Call(HttpMethod.GET, "/api/v1/sessions/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/sessions/7"),
                 new Call(HttpMethod.GET, "/api/v1/sessions/7/events"),
                 new Call(HttpMethod.GET, "/api/v1/events/stream/driver"),

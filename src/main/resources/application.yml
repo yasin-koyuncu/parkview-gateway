@@ -84,7 +84,7 @@ spring:
             - id: rule-engine
               uri: ${parkview.gateway.services.rule-engine.url}
               predicates:
-                - Path=/api/v1/violations/**,/api/v1/permits/**,/api/v1/fines/**,/api/v1/disputes/**
+                - Path=/api/v1/violations/**,/api/v1/parking-status/**,/api/v1/permits/**,/api/v1/fines/**,/api/v1/disputes/**
               filters:
                 - *body-1mb
                 - *rate-staff
@@ -382,6 +382,8 @@ parkview:
       - { paths: ["/api/v1/detections/*/review"], methods: [PATCH], permission: "violation:resolve" }
       - { paths: ["/api/v1/detections", "/api/v1/detections/**"], read: "violation:read" }
       - { paths: ["/api/v1/lookup/**"], permission: "lookup:vehicle" }
+      # a driver's own permits: the service decides by the caller's registered plates (exact path first: `mine` would otherwise be a permit id under the rule below)
+      - { paths: ["/api/v1/permits/mine"], methods: [GET], access: AUTHENTICATED }
       # permits: reads (list, one permit) permit:read, grant and revoke permit:manage
       - { paths: ["/api/v1/permits", "/api/v1/permits/**"], read: "permit:read", write: "permit:manage" }
       - { paths: ["/api/v1/sessions/zone/**", "/api/v1/sessions/site/**"], permission: "session:read" }
@@ -401,6 +403,8 @@ parkview:
       - { paths: ["/api/v1/violations/*/resolve"], permission: "violation:resolve" }
       # violations of a plate: a driver for their own plates, staff with violation:read (the service decides which)
       - { paths: ["/api/v1/violations/plate/*"], methods: [GET], access: AUTHENTICATED }
+      # what applies to the running parkings of a plate now (ADR 0026): the same audience, the service checks the plate
+      - { paths: ["/api/v1/parking-status/plate/*"], methods: [GET], access: AUTHENTICATED }
       - { paths: ["/api/v1/events/status", "/api/v1/events/stream/operator"], permission: "stream:operator" }
       # the driver stream: any valid token, event-streaming checks that the plates asked for are the driver's own
       - { paths: ["/api/v1/events/stream/driver"], methods: [GET], access: AUTHENTICATED }
