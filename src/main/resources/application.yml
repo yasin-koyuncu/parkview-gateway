@@ -358,6 +358,9 @@ parkview:
       # on): any valid token. The webhook is PUBLIC above. Anything else under /payments is denied.
       - { paths: ["/api/v1/payments/fines/*/checkout", "/api/v1/payments/sessions/*/checkout"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/payments/history", "/api/v1/payments/review"], methods: [GET], access: AUTHENTICATED }
+      # POST /payments/{id}/receipt: a driver asks for a PDF confirmation of one of their own completed payments to be mailed to their account's address
+      # (the service checks ownership; one request per payment per minute)
+      - { paths: ["/api/v1/payments/*/receipt"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/payments/methods"], methods: [GET], access: AUTHENTICATED }
       # notifications of the signed-in user (list, read, read-all, push-subscription, test-push): the service scopes everything to the token subject
       - { paths: ["/api/v1/notifications"], methods: [GET, HEAD], access: AUTHENTICATED }

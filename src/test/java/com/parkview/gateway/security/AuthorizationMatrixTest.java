@@ -767,6 +767,7 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/sessions/7/events"),
                 new Call(HttpMethod.GET, "/api/v1/events/stream/driver"),
                 new Call(HttpMethod.POST, "/api/v1/payments/fines/f1/checkout"), new Call(HttpMethod.POST, "/api/v1/payments/sessions/s1/checkout"),
+                new Call(HttpMethod.POST, "/api/v1/payments/p1/receipt"),
                 new Call(HttpMethod.GET, "/api/v1/payments/history"), new Call(HttpMethod.GET, "/api/v1/payments/review"),
                 new Call(HttpMethod.GET, "/api/v1/payments/methods"),
                 new Call(HttpMethod.GET, "/api/v1/files/evidence/f1/url"),
