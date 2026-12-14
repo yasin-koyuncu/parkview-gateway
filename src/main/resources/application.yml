@@ -362,6 +362,11 @@ parkview:
       # (the service checks ownership; one request per payment per minute)
       - { paths: ["/api/v1/payments/*/receipt"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/payments/methods"], methods: [GET], access: AUTHENTICATED }
+      # the signed-in user's own saved card and autopay switch (ADR 0030 of parkview-e2e): read it, start adding or replacing it at Stripe, remove it, turn
+      # autopay of parking on or off; the account is the token's, there is no id in the path, so any valid token may call them. Only "me" exists.
+      - { paths: ["/api/v1/payments/cards/me"], methods: [GET, HEAD, DELETE], access: AUTHENTICATED }
+      - { paths: ["/api/v1/payments/cards/me/setup"], methods: [POST], access: AUTHENTICATED }
+      - { paths: ["/api/v1/payments/cards/me/autopay"], methods: [PUT], access: AUTHENTICATED }
       # notifications of the signed-in user (list, read, read-all, push-subscription, test-push): the service scopes everything to the token subject
       - { paths: ["/api/v1/notifications"], methods: [GET, HEAD], access: AUTHENTICATED }
       - { paths: ["/api/v1/notifications/*/read"], methods: [PATCH], access: AUTHENTICATED }
