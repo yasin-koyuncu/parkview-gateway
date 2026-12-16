@@ -356,7 +356,7 @@ parkview:
       # payments: a driver pays their own fine or session (checkout), reads their own history; GET /payments/review is admin-only in the
       # service (hasRole ADMIN); GET /payments/methods?currency=SEK says which payment methods a checkout offers (card, Klarna when switched
       # on): any valid token. The webhook is PUBLIC above. Anything else under /payments is denied.
-      - { paths: ["/api/v1/payments/fines/*/checkout", "/api/v1/payments/sessions/*/checkout"], methods: [POST], access: AUTHENTICATED }
+      - { paths: ["/api/v1/payments/fines/*/checkout", "/api/v1/payments/sessions/*/checkout", "/api/v1/payments/checkout"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/payments/history", "/api/v1/payments/review"], methods: [GET], access: AUTHENTICATED }
       # POST /payments/{id}/receipt: a driver asks for a PDF confirmation of one of their own completed payments to be mailed to their account's address
       # (the service checks ownership; one request per payment per minute)
