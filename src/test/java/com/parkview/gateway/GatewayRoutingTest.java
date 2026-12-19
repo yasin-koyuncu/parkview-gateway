@@ -302,7 +302,7 @@ class GatewayRoutingTest {
     }
 
     @Test
-    void onlyTheCalibrationScanRouteHasTheLongerResponseTimeout() {
+    void onlyTheScanAndTheAnprRoutesHaveALongerResponseTimeout() {
         List<Route> routes = routeLocator.getRoutes().collectList().block();
         assertThat(routes).isNotNull();
         List<String> ids = routes.stream().map(Route::getId).toList();
@@ -315,9 +315,15 @@ class GatewayRoutingTest {
         assertThat(scan.getUri()).isEqualTo(ingestion.getUri());
         // first match wins, so the scan route has to come first
         assertThat(ids.indexOf("ingestion-calibration-scan")).isLessThan(ids.indexOf("ingestion-service"));
+        // 35 s for ingest and capture: ingestion waits up to 30 s for the ANPR of detection (about 25 s at most), so each limit
+        // is shorter than the one around it (F7 of the 2026-12 review)
+        Route anpr = routes.get(ids.indexOf("ingestion-anpr"));
+        assertThat(String.valueOf(anpr.getMetadata().get("response-timeout"))).isEqualTo("35000");
+        assertThat(anpr.getUri()).isEqualTo(ingestion.getUri());
+        assertThat(ids.indexOf("ingestion-anpr")).isLessThan(ids.indexOf("ingestion-service"));
         // the SSE stream keeps its own (disabled) timeout; nobody else got one
         assertThat(routes.stream().filter(r -> r.getMetadata().containsKey("response-timeout")).map(Route::getId))
-                .containsExactlyInAnyOrder("event-streaming", "ingestion-calibration-scan");
+                .containsExactlyInAnyOrder("event-streaming", "ingestion-calibration-scan", "ingestion-anpr");
     }
 
     @Test

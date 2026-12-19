@@ -137,6 +137,23 @@ spring:
               metadata:
                 response-timeout: 60000     # milliseconds
 
+            # ── The two calls that read a plate while the caller waits: a camera's push (POST cameras/ingest, device api key, no JWT)
+            # and an operator's capture (POST cameras/*/capture). Ingestion waits up to 30 s for the ANPR of detection (which
+            # takes about 25 s at most), so these two paths get 35 s (the default is 15 s): each limit is shorter than the one around
+            # it. Declared before ingestion-service: the first matching route wins. Not retried; same body size and limiter tier
+            # as ingestion-service (its own bucket, like the scan). ──
+            - id: ingestion-anpr
+              uri: ${parkview.gateway.services.ingestion-service.url}
+              predicates:
+                - Path=/api/v1/cameras/ingest,/api/v1/cameras/*/capture
+                - Method=POST
+              filters:
+                - RewritePath=/api/v1/cameras(?<segment>.*), /cameras${segment}
+                - *body-12mb
+                - *rate-standard
+              metadata:
+                response-timeout: 35000     # milliseconds
+
             # ── Cameras (device api key in the body, no JWT) -> ingestion-service ──
             - id: ingestion-service
               uri: ${parkview.gateway.services.ingestion-service.url}
