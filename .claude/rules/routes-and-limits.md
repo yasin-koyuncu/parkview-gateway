@@ -21,7 +21,7 @@ Routing is separate from authorisation: a route without a rule in the matrix is 
 - `uri` is always `${parkview.gateway.services.<name>.url}`. The base URL and its default port are defined once under `parkview.gateway.services` (name, `url`, `docs`). Adding a service is one line there, its route, and its rules.
   The names follow the environment variables (`RULE_ENGINE_URL`, `PARKING_MAPPING_URL`, `AUTH_SERVICE_URL`, ...); do not rename one without the compose files and the README table.
 - Rate-limit tiers (`rate-credentials`, `-standard`, `-staff`, `-sessions`, `-expensive`), body limits (`body-16kb` ... `body-12mb`) and `retry-get` are written once in the `route-templates` block and used as `- *name`.
-  SnakeYAML refuses more than 50 aliases per file and 32 are used: a route with a value of its own (4MB mapping, 22MB files, the SSE route) spells it out. A rate limit is one Redis bucket per route and client key,
+  SnakeYAML refuses more than 50 aliases per file and 30 are used: a route with a value of its own (4MB mapping, 22MB files, the SSE route) spells it out. A rate limit is one Redis bucket per route and client key,
   not shared between routes. A Redis call times out after `spring.data.redis.timeout: 500ms` (what the limiter then does: CLAUDE.md §1).
 - Request size: the limit of a route must be at least what its service accepts (files 22 MB for the 20 MB image cap of file-service plus multipart overhead; camera snapshots 12 MB base64). Larger bodies get 413.
 - Timeouts: connect 2 s, response 15 s. The SSE route (`event-streaming`) sets metadata `response-timeout: -1` and has no limiter; the calibration scan route sets `60000` (milliseconds) and is never retried.

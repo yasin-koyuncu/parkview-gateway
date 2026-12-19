@@ -150,11 +150,10 @@ class GatewayRoutingTest {
         registry.add("management.health.redis.enabled", () -> "false");
         for (String name : new String[]{"AUTH_SERVICE_URL", "RULE_ENGINE_URL", "SESSION_SERVICE_URL", "PARKING_MAPPING_URL",
                 "EVENT_STREAMING_URL", "INGESTION_SERVICE_URL", "FILE_SERVICE_URL", "NOTIFICATION_SERVICE_URL",
-                "PAYMENT_SERVICE_URL", "AI_SERVICE_URL"}) {
+                "PAYMENT_SERVICE_URL"}) {
             registry.add(name, () -> upstream);
         }
         registry.add("LOOKUP_SERVICE_URL", () -> "http://localhost:1");   // nothing listens: simulates a dead service
-        registry.add("AI_DETECTION_INTERNAL_API_KEY", () -> "test-ai-detection-key");
     }
 
     @BeforeEach
@@ -386,15 +385,6 @@ class GatewayRoutingTest {
         client.delete().uri("/api/v1/users/me/plates/ABC123").header("Authorization", driver).exchange().expectStatus().isOk();
         assertThat(upstreamRequest().getTarget()).isEqualTo("/api/v1/users/me/plates/ABC123");
         client.get().uri("/api/v1/notifications").exchange().expectStatus().isUnauthorized();
-    }
-
-    @Test
-    void aiRouteAddsTheServiceKeyAndIgnoresAClientProvidedOne() throws Exception {
-        as("operator", "op-1").post().uri("/api/v1/ai/anpr/read").header("X-Internal-Api-Key", "client-guess")
-                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
-        RecordedRequest upstream = upstreamRequest();
-        assertThat(upstream.getTarget()).isEqualTo("/anpr/read");
-        assertThat(upstream.getHeaders().values("X-Internal-Api-Key")).containsExactly("test-ai-detection-key");
     }
 
     // ── permissions (ADR 0002), real ES256 tokens through the whole stack ───────

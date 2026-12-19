@@ -36,7 +36,6 @@ class AuthorizationMatrixTest {
 
     static Stream<Guarded> guarded() {
         return Stream.of(
-                new Guarded(HttpMethod.POST, "/api/v1/ai/anpr/read", "ai:use"),
                 // reads of cameras: camera:read; the administration under cameras/admin stays camera:admin
                 new Guarded(HttpMethod.GET, "/api/v1/cameras/admin/snapshot-url", "camera:read"),
                 new Guarded(HttpMethod.HEAD, "/api/v1/cameras/admin/snapshot-url", "camera:read"),
@@ -502,6 +501,18 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/notifications/read-all"), new Call(HttpMethod.GET, "/api/v1/notifications/push-subscription"))) {
             assertThat(status(call.method(), call.path(), driver)).as(call + " driver").isEqualTo(403);
             assertThat(status(call.method(), call.path(), null)).as(call + " anonymous").isEqualTo(401);
+        }
+    }
+
+    @Test
+    void theRemovedAiRouteIsDeniedEvenWithEveryOperatorPermission() {
+        // /api/v1/ai/** reached the detection service with its internal key for anyone holding ai:use, and nothing called it (the web
+        // reads pictures through cameras/*/capture and scans through cameras/*/calibration/scan): the route and its rule are gone
+        Map<String, Object> operator = Map.of("role", "operator", "permissions", List.of("ai:use", "camera:admin", "camera:read"));
+        for (String path : List.of("/api/v1/ai/anpr/read", "/api/v1/ai/calibration/scan", "/api/v1/ai/detection/check", "/api/v1/ai/health")) {
+            assertThat(status(HttpMethod.POST, path, null)).as("POST " + path).isEqualTo(401);
+            assertThat(status(HttpMethod.POST, path, operator)).as("POST " + path + " as an operator").isEqualTo(403);
+            assertThat(status(HttpMethod.GET, path, operator)).as("GET " + path + " as an operator").isEqualTo(403);
         }
     }
 

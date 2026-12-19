@@ -1,6 +1,6 @@
 # Named pieces of the routes below, used through YAML aliases (*name): each rate-limit tier, request size limit and the retry
 # policy is written once. Nothing reads this block itself. SnakeYAML refuses a file with more than 50 aliases (Spring Boot loads it
-# with that default); this file uses 32, so a route with a value of its own spells it out instead of getting an alias.
+# with that default); this file uses 30, so a route with a value of its own spells it out instead of getting an alias.
 route-templates:
   # RequestRateLimiter: replenishRate (tokens per second) and burstCapacity. Spring Cloud Gateway keeps one Redis bucket per route and
   # client key (route id, user or address), so a tier is a limit per route, not shared between routes.
@@ -202,18 +202,6 @@ spring:
                 # a checkout makes calls to Stripe and to two services: a driver needs a few per minute, not a stream
                 - *rate-expensive
 
-            # AI service is internal: operators reach it through the gateway, which adds the ai-detection key (AI_DETECTION_INTERNAL_API_KEY, never the gateway's own).
-            - id: ai-service
-              uri: ${parkview.gateway.services.ai-service.url}
-              predicates:
-                - Path=/api/v1/ai/**
-              filters:
-                - RewritePath=/api/v1/ai/(?<segment>.*), /${segment}
-                - RemoveRequestHeader=X-Internal-Api-Key
-                - AddRequestHeader=X-Internal-Api-Key, ${AI_DETECTION_INTERNAL_API_KEY:}
-                - *body-12mb
-                - *rate-expensive
-
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -298,9 +286,8 @@ parkview:
       file-service: { url: "${FILE_SERVICE_URL:http://localhost:8086}" }
       auth-service: { url: "${AUTH_SERVICE_URL:http://localhost:8085}" }
       event-streaming: { url: "${EVENT_STREAMING_URL:http://localhost:8084}" }
-      # no aggregated API docs for these two
+      # no aggregated API docs for this one
       ingestion-service: { url: "${INGESTION_SERVICE_URL:http://localhost:9000}", docs: false }
-      ai-service: { url: "${AI_SERVICE_URL:http://localhost:8000}", docs: false }
 
     # Declarative edge authorisation: first match wins and anything unmatched is DENIED (SecurityConfig ends with denyAll: 401 without a
     # token, problem+json 403 with one). A path is open to every signed-in user only through an explicit `access: AUTHENTICATED` rule below
@@ -373,7 +360,6 @@ parkview:
       - { paths: ["/api/v1/notifications/read-all", "/api/v1/notifications/test-push"], methods: [POST], access: AUTHENTICATED }
       - { paths: ["/api/v1/notifications/push-subscription"], methods: [PUT, DELETE], access: AUTHENTICATED }
       # operator functions: one permission each (ADR 0002). A token without a permissions claim holds none of them.
-      - { paths: ["/api/v1/ai/**"], permission: "ai:use" }
       # the signed URL of a stored detection or fine image is a read (camera:read); everything else under cameras/admin (rotate-key, ...) is camera:admin
       - { paths: ["/api/v1/cameras/admin/**"], read: "camera:read", write: "camera:admin" }
       # camera list: ingestion-service wants camera:read OR stream:operator with site scope, which one gateway permission cannot say: the service decides.
