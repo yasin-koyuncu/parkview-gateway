@@ -12,7 +12,7 @@ import org.springframework.validation.annotation.Validated;
  * @param issuer         expected JWT issuer, set explicitly ({@code PARKVIEW_SECURITY_ISSUER})
  * @param jwksUri        JWKS endpoint; defaults to {@code <issuer>/.well-known/jwks.json}
  * @param audience       required {@code aud} claim
- * @param internalApiKey key that protects this gateway's own {@code /actuator/prometheus} (the AI route uses {@code AI_DETECTION_INTERNAL_API_KEY} instead);
+ * @param internalApiKey key that protects this gateway's own {@code /actuator/prometheus};
  *                       blank disables those features
  */
 @Validated
