@@ -12,7 +12,7 @@ The single entry point of Park & View (Spring Cloud Gateway on WebFlux): validat
 | platform modules | only `parkview-security-core` (`Role`, `PermissionClaims`, `InternalApiKeys`): no starter, no servlet module, no `parkview-domain`, no outbox (see `pom.xml`) |
 | Data | none: no database, no Liquibase. Redis (reactive) holds the rate-limit buckets; the limiter fails open when Redis is down |
 | Events | publishes none, consumes none |
-| Routes | 17 routes to 11 services (`parkview.gateway.services`: auth, rule-engine, session, mapping, event-streaming, ingestion, file, notification, lookup, payment, ai) |
+| Routes | 17 routes to 10 services (`parkview.gateway.services`: auth, rule-engine, session, mapping, event-streaming, ingestion, file, notification, lookup, payment) |
 | Matrix | `parkview.gateway.rules` in `application.yml`: first match wins, anything unmatched is denied |
 
 ```
