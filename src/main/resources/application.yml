@@ -429,6 +429,8 @@ parkview:
       - { paths: ["/api/v1/mapping/zones/*/versions", "/api/v1/mapping/zones/*/changes", "/api/v1/mapping/spots/*/changes",
                   "/api/v1/mapping/sites/*/versions", "/api/v1/mapping/sites/*/changes", "/api/v1/sites/*/versions", "/api/v1/sites/*/changes"],
           read: "spot:read" }
+      # the history of the rules of a site and its zones (who changed which rule, the rule before and after): staff, zone:read like the rules' management
+      - { paths: ["/api/v1/mapping/sites/*/rule-changes", "/api/v1/sites/*/rule-changes"], read: "zone:read" }
       # parking areas and camera views (with their pictures and calibration) are for staff: reads need spot:read, their writes fall under the
       # spot:write rule for /mapping/** below
       - { paths: ["/api/v1/mapping/areas", "/api/v1/mapping/areas/**", "/api/v1/mapping/views/**", "/api/v1/mapping/cameras/*/views",
