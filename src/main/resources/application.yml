@@ -441,7 +441,8 @@ parkview:
       - { paths: ["/api/v1/mapping/sites/*/rules", "/api/v1/mapping/sites/*/rules/**"], write: "zone:write" }
       # spots, areas, calibration imports and rollback of a site are map edits like those of a zone (/mapping/zones/{zoneId}/...: spot:write).
       # Under /mapping/** the catch-all below says so; under /sites/** they must come before the zone:write rule of the site itself.
-      - { paths: ["/api/v1/sites/*/spots", "/api/v1/sites/*/areas", "/api/v1/sites/*/rollback", "/api/v1/sites/*/import/**"], write: "spot:write" }
+      # apply-rule sets one rule (type, longest stay, permit, price) on many spots of a site in one map version
+      - { paths: ["/api/v1/sites/*/spots", "/api/v1/sites/*/spots/apply-rule", "/api/v1/sites/*/areas", "/api/v1/sites/*/rollback", "/api/v1/sites/*/import/**"], write: "spot:write" }
       # files: uploads and snapshot reads are permission-gated; GET /files/evidence/*/url is only AUTHENTICATED, the owner of a fine (a driver)
       # needs it (the service wants file:view of staff and ownership of drivers)
       - { paths: ["/api/v1/files/evidence/*", "/api/v1/files/snapshots/*"], methods: [POST], permission: "file:upload" }
