@@ -127,6 +127,8 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/zones/z1/spots", "spot:write"),
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/sites/s1/spots", "spot:write"),
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/zones/z1/areas", "spot:write"),
+                new Guarded(HttpMethod.POST, "/api/v1/mapping/sites/s1/spots/apply-rule", "spot:write"),
+                new Guarded(HttpMethod.POST, "/api/v1/sites/s1/spots/apply-rule", "spot:write"),
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/sites/s1/areas", "spot:write"),
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/zones/z1/rollback", "spot:write"),
                 new Guarded(HttpMethod.POST, "/api/v1/mapping/sites/s1/rollback", "spot:write"),
