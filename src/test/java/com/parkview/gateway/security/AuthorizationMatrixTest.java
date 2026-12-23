@@ -70,6 +70,10 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.POST, "/api/v1/fines/f1/mark-paid", "fine:manage"),
                 new Guarded(HttpMethod.GET, "/api/v1/fines/f1/history", "violation:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/fines/f1/evidence", "violation:read"),
+                // the figures of many sites at once: staff only, although `fines/*` next to it needs a token only
+                new Guarded(HttpMethod.GET, "/api/v1/fines/site-summaries", "violation:read"),
+                new Guarded(HttpMethod.HEAD, "/api/v1/fines/site-summaries", "violation:read"),
+                new Guarded(HttpMethod.GET, "/api/v1/detections/site-counts?since=2026-10-09T10:00:00Z", "violation:read"),
                 // disputes: reads fine:read, the decision (and every other change) fine:manage
                 new Guarded(HttpMethod.GET, "/api/v1/disputes", "fine:read"),
                 new Guarded(HttpMethod.HEAD, "/api/v1/disputes", "fine:read"),
