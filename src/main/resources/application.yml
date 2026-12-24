@@ -400,6 +400,8 @@ parkview:
       # permits: reads (list, one permit) permit:read, grant and revoke permit:manage
       - { paths: ["/api/v1/permits", "/api/v1/permits/**"], read: "permit:read", write: "permit:manage" }
       - { paths: ["/api/v1/sessions/zone/**", "/api/v1/sessions/site/**"], permission: "session:read" }
+      # the session counts of every site of an operator at once: staff only (before `sessions/*` below, which would take it)
+      - { paths: ["/api/v1/sessions/site-summaries"], methods: [GET, HEAD], permission: "session:read" }
       - { paths: ["/api/v1/sessions/start"], permission: "session:manage" }
       - { paths: ["/api/v1/sessions/*/pay"], methods: [PATCH], permission: "session:manage" }
       # session search and history are reads (a single segment under /sessions would otherwise be an id); corrections need their own permission.

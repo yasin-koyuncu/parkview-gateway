@@ -57,6 +57,9 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.DELETE, "/api/v1/permits/1", "permit:manage"),
                 new Guarded(HttpMethod.GET, "/api/v1/sessions/zone/z1", "session:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/sessions/site/s1", "session:read"),
+                // the counts of many sites at once: staff only, although `sessions/*` next to it needs a token only
+                new Guarded(HttpMethod.GET, "/api/v1/sessions/site-summaries", "session:read"),
+                new Guarded(HttpMethod.HEAD, "/api/v1/sessions/site-summaries", "session:read"),
                 new Guarded(HttpMethod.POST, "/api/v1/sessions/start", "session:manage"),
                 new Guarded(HttpMethod.PATCH, "/api/v1/sessions/7/pay", "session:manage"),
                 new Guarded(HttpMethod.GET, "/api/v1/sessions/search", "session:read"),
