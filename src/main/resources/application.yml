@@ -352,6 +352,8 @@ parkview:
       - { paths: ["/api/v1/disputes", "/api/v1/disputes/**"], read: "fine:read", write: "fine:manage" }
       # the unpaid fines counted for every site of an operator at once: staff only (before `fines/*` below, which would take it)
       - { paths: ["/api/v1/fines/site-summaries"], methods: [GET, HEAD], permission: "violation:read" }
+      # the list of fines across the caller's sites: staff only
+      - { paths: ["/api/v1/fines"], methods: [GET, HEAD], permission: "violation:read" }
       # the other endpoints of rule-service under /fines, all reads (plates, a site, a zone, one fine): any valid token, the service decides
       - { paths: ["/api/v1/fines/plate/*", "/api/v1/fines/site/*", "/api/v1/fines/zone/*", "/api/v1/fines/*"], methods: [GET, HEAD], access: AUTHENTICATED }
       # the profile and the plates of the signed-in user (the service uses the token subject): any valid token
