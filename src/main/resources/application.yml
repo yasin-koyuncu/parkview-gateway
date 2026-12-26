@@ -423,8 +423,6 @@ parkview:
       # what applies to the running parkings of a plate now (ADR 0026): the same audience, the service checks the plate
       - { paths: ["/api/v1/parking-status/plate/*"], methods: [GET], access: AUTHENTICATED }
       - { paths: ["/api/v1/events/status", "/api/v1/events/stream/operator"], permission: "stream:operator" }
-      # the driver stream: any valid token, event-streaming checks that the plates asked for are the driver's own
-      - { paths: ["/api/v1/events/stream/driver"], methods: [GET], access: AUTHENTICATED }
       # two audiences (ADR 0017): the public catalogue (zones, sites, their spots, geojson and rules under /zones, /sites and the /mapping twins
       # of the spot reads, AUTHENTICATED further down) is read by every signed-in user; the management reads under /mapping need a permission.
       # zone:read: sites and zones as a place manager sees them (+ site scope in mapping-service). `*` is one segment, so these do not capture

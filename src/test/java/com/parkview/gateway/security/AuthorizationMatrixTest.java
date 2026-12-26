@@ -745,7 +745,8 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/zones/z1/other"), new Call(HttpMethod.GET, "/api/v1/users/me"),
                 new Call(HttpMethod.GET, "/api/v1/sites/s1/other"),
                 new Call(HttpMethod.GET, "/api/v1/events"), new Call(HttpMethod.GET, "/api/v1/events/stream"),
-                new Call(HttpMethod.POST, "/api/v1/events/stream/driver"),
+                // the driver app has no stream (ADR 0049): nobody reaches a driver stream any more
+                new Call(HttpMethod.GET, "/api/v1/events/stream/driver"), new Call(HttpMethod.POST, "/api/v1/events/stream/driver"),
                 new Call(HttpMethod.GET, "/api/v1/cameras/c1/other"), new Call(HttpMethod.POST, "/api/v1/cameras"),
                 new Call(HttpMethod.GET, "/api/v1/files"), new Call(HttpMethod.GET, "/api/v1/files/evidence/f1"),
                 new Call(HttpMethod.DELETE, "/api/v1/files/snapshots/url"),
@@ -796,7 +797,6 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/violations/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/parking-status/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/permits/mine"),
                 new Call(HttpMethod.GET, "/api/v1/sessions/plate/ABC123"), new Call(HttpMethod.GET, "/api/v1/sessions/7"),
                 new Call(HttpMethod.GET, "/api/v1/sessions/7/events"),
-                new Call(HttpMethod.GET, "/api/v1/events/stream/driver"),
                 new Call(HttpMethod.POST, "/api/v1/payments/fines/f1/checkout"), new Call(HttpMethod.POST, "/api/v1/payments/sessions/s1/checkout"),
                 new Call(HttpMethod.POST, "/api/v1/payments/p1/receipt"),
                 new Call(HttpMethod.GET, "/api/v1/payments/history"), new Call(HttpMethod.GET, "/api/v1/payments/review"),
