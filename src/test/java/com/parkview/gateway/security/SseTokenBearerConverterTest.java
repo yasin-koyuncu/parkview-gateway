@@ -30,7 +30,7 @@ class SseTokenBearerConverterTest {
 
     @Test
     void queryTokenIsAcceptedOnlyOnSseEndpoints() {
-        var sse = converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/driver?token=q-token"))).block();
+        var sse = converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/operator?token=q-token"))).block();
         assertThat(((BearerTokenAuthenticationToken) sse).getToken()).isEqualTo("q-token");
 
         var other = converter.convert(exchange(MockServerHttpRequest.get("/api/v1/sessions/zone/z1?token=q-token"))).block();
@@ -39,11 +39,11 @@ class SseTokenBearerConverterTest {
 
     @Test
     void headerWinsOverQueryAndBlankQueryIsIgnored() {
-        var both = converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/driver?token=q-token")
+        var both = converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/operator?token=q-token")
                 .header("Authorization", "Bearer from-header"))).block();
         assertThat(((BearerTokenAuthenticationToken) both).getToken()).isEqualTo("from-header");
 
-        assertThat(converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/driver?token="))).block()).isNull();
-        assertThat(converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/driver"))).block()).isNull();
+        assertThat(converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/operator?token="))).block()).isNull();
+        assertThat(converter.convert(exchange(MockServerHttpRequest.get("/api/v1/events/stream/operator"))).block()).isNull();
     }
 }
