@@ -326,7 +326,7 @@ parkview:
       # (signature-authenticated), device endpoints (api key), KPI counter, the public fine page (fine number and plate)
       - { paths: ["/api/v1/auth/locales"], methods: [GET, HEAD], access: PUBLIC }
       - { paths: ["/api/v1/payments/webhook"], methods: [POST], access: PUBLIC }
-      - { paths: ["/api/v1/cameras/ingest", "/api/v1/cameras/heartbeat"], methods: [POST], access: PUBLIC }
+      - { paths: ["/api/v1/cameras/ingest", "/api/v1/cameras/heartbeat", "/api/v1/cameras/observations", "/api/v1/cameras/picture"], methods: [POST], access: PUBLIC }
       - { paths: ["/api/v1/sessions/count/active"], methods: [GET], access: PUBLIC }
       # the public fine page (ADR 0020): the proof is the fine number and the plate in the body, checked by rule-service; only this path and only POST
       - { paths: ["/api/v1/public/fines/*/lookup"], methods: [POST], access: PUBLIC }

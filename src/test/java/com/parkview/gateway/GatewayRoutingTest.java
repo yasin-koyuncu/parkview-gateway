@@ -274,6 +274,10 @@ class GatewayRoutingTest {
         // the device rules are untouched by the new ones
         client.post().uri("/api/v1/cameras/heartbeat").contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
         assertThat(upstreamRequest().getTarget()).isEqualTo("/cameras/heartbeat");
+        for (String unit : List.of("observations", "picture")) {
+            client.post().uri("/api/v1/cameras/" + unit).contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk();
+            assertThat(upstreamRequest().getTarget()).isEqualTo("/cameras/" + unit);
+        }
     }
 
     @Test
