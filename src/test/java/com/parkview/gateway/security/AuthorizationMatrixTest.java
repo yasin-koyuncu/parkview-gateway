@@ -610,6 +610,10 @@ class AuthorizationMatrixTest {
         assertThat(status(HttpMethod.POST, "/api/v1/cameras/ingest", null)).isEqualTo(200);
         assertThat(status(HttpMethod.POST, "/api/v1/cameras/heartbeat", null)).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/cameras/ingest", null)).isEqualTo(401);
+        // the two calls of a camera unit (ADR 0051): the camera's api key in the body, POST only
+        assertThat(status(HttpMethod.POST, "/api/v1/cameras/observations", null)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/v1/cameras/picture", null)).isEqualTo(200);
+        assertThat(status(HttpMethod.GET, "/api/v1/cameras/picture", null)).isEqualTo(401);
         assertThat(status(HttpMethod.GET, "/api/v1/cameras/admin/snapshot-url", permissionsOnly(Set.of("ai:use")))).isEqualTo(403);
         assertThat(status(HttpMethod.POST, "/api/v1/cameras/admin/capture", permissionsOnly(Set.of("ai:use")))).as("camera id admin stays under the admin rule").isEqualTo(403);
         // capture is POST only and needs ai:use, not camera:admin; `*` is one segment, so deeper paths are not capture
