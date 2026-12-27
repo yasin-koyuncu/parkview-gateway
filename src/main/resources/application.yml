@@ -393,6 +393,9 @@ parkview:
       # checks both. PTZ presets of a camera: camera:admin. (`*` is one segment; a camera id `admin` stays under the admin rule above.)
       - { paths: ["/api/v1/cameras/*/calibration/scan"], methods: [POST], permission: "camera:admin" }
       - { paths: ["/api/v1/cameras/*/ptz/presets"], methods: [GET], permission: "camera:admin" }
+      # adding, changing and retiring a camera (ADR 0050 of parkview-e2e): camera:admin, the service checks the site
+      - { paths: ["/api/v1/cameras"], methods: [POST], permission: "camera:admin" }
+      - { paths: ["/api/v1/cameras/*"], methods: [PATCH, DELETE], permission: "camera:admin" }
       # AI detections awaiting review (ingestion-service): reads need violation:read, the review decision violation:resolve
       - { paths: ["/api/v1/detections/*/review"], methods: [PATCH], permission: "violation:resolve" }
       - { paths: ["/api/v1/detections", "/api/v1/detections/**"], read: "violation:read" }

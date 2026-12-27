@@ -43,6 +43,10 @@ class AuthorizationMatrixTest {
                 new Guarded(HttpMethod.POST, "/api/v1/cameras/c1/capture", "ai:use"),
                 new Guarded(HttpMethod.POST, "/api/v1/cameras/c1/calibration/scan", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/cameras/c1/ptz/presets", "camera:admin"),
+                // adding, changing and retiring a camera (the list next to them needs a token only)
+                new Guarded(HttpMethod.POST, "/api/v1/cameras", "camera:admin"),
+                new Guarded(HttpMethod.PATCH, "/api/v1/cameras/c1", "camera:admin"),
+                new Guarded(HttpMethod.DELETE, "/api/v1/cameras/c1", "camera:admin"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections", "violation:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections/count", "violation:read"),
                 new Guarded(HttpMethod.GET, "/api/v1/detections/d1", "violation:read"),
@@ -587,9 +591,12 @@ class AuthorizationMatrixTest {
         // the list and the status of a camera are left to the service (camera:read or stream:operator with site scope): a valid token passes the edge
         assertThat(status(HttpMethod.GET, "/api/v1/cameras", reader)).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/api/v1/cameras/c1", reader)).isEqualTo(200);
-        // writes on the list path and on a camera are not open (only the device endpoints are)
+        // adding, changing and retiring a camera is administration too (ADR 0050)
         assertThat(status(HttpMethod.POST, "/api/v1/cameras", reader)).isEqualTo(403);
-        assertThat(status(HttpMethod.DELETE, "/api/v1/cameras/c1", admin)).isEqualTo(403);
+        assertThat(status(HttpMethod.PATCH, "/api/v1/cameras/c1", reader)).isEqualTo(403);
+        assertThat(status(HttpMethod.DELETE, "/api/v1/cameras/c1", reader)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/v1/cameras", admin)).isEqualTo(200);
+        assertThat(status(HttpMethod.DELETE, "/api/v1/cameras/c1", admin)).isEqualTo(200);
     }
 
     @Test
@@ -747,7 +754,8 @@ class AuthorizationMatrixTest {
                 new Call(HttpMethod.GET, "/api/v1/events"), new Call(HttpMethod.GET, "/api/v1/events/stream"),
                 // the driver app has no stream (ADR 0049): nobody reaches a driver stream any more
                 new Call(HttpMethod.GET, "/api/v1/events/stream/driver"), new Call(HttpMethod.POST, "/api/v1/events/stream/driver"),
-                new Call(HttpMethod.GET, "/api/v1/cameras/c1/other"), new Call(HttpMethod.POST, "/api/v1/cameras"),
+                new Call(HttpMethod.GET, "/api/v1/cameras/c1/other"), new Call(HttpMethod.PUT, "/api/v1/cameras/c1"),
+                new Call(HttpMethod.DELETE, "/api/v1/cameras"), new Call(HttpMethod.PATCH, "/api/v1/cameras"),
                 new Call(HttpMethod.GET, "/api/v1/files"), new Call(HttpMethod.GET, "/api/v1/files/evidence/f1"),
                 new Call(HttpMethod.DELETE, "/api/v1/files/snapshots/url"),
                 new Call(HttpMethod.GET, "/api/v1/payments"), new Call(HttpMethod.GET, "/api/v1/payments/fines/f1/checkout"),
