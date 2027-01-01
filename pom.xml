@@ -19,7 +19,7 @@
     <properties>
         <!-- the parent sets 21; the gateway runs on 24 -->
         <java.version>24</java.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <!-- the OkHttp 5 line that opentelemetry-exporter-sender-okhttp brings in (mvn dependency:tree), for mockwebserver3 -->
         <okhttp.version>5.5.1</okhttp.version>
     </properties>
